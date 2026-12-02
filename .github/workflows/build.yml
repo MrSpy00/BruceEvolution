@@ -1,10 +1,11 @@
 ---
-name: Build and Release BruceEvolution
+name: Build BruceEvolution
 
 # BruceEvolution ships two M5StickS3 targets, not the whole Bruce board matrix.
-# On a v* tag this builds both, merges each into a single flashable image and
-# attaches it to that tag's release. Nothing is written to betaRelease or
-# lastRelease, and no asset from another project can end up here.
+# This workflow only validates that both profiles build from source. Release
+# binaries are uploaded manually from a locally verified build: the ESP-IDF
+# image is not byte-reproducible across runners, so automatic uploads would
+# replace the tested assets (and their documented SHA-256) with different bytes.
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -91,38 +92,3 @@ jobs:
           path: Bruce-*.bin
           retention-days: 7
           if-no-files-found: error
-
-  release:
-    name: Attach binaries to the tag release
-    needs: build
-    if: github.ref_type == 'tag'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          merge-multiple: true
-          path: artifacts
-
-      - name: Rename to the published asset names
-        run: |
-          set -euo pipefail
-          tag="${{ github.ref_name }}"
-          mkdir -p out
-          cp "artifacts/Bruce-m5stack-sticks3-evolution.bin"      "out/BruceEvolution-${tag}-m5stack-sticks3.bin"
-          cp "artifacts/Bruce-m5stack-sticks3-evolution-lite.bin" "out/BruceEvolution-${tag}-m5stack-sticks3-lite.bin"
-          ( cd out && sha256sum *.bin > SHA256SUMS.txt )
-          cat out/SHA256SUMS.txt
-
-      # Only this workflow's own assets are replaced; the release body and any
-      # unrelated files are left untouched.
-      - name: Upload assets
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          files: out/*
-          fail_on_unmatched_files: true
-          make_latest: true
-          generate_release_notes: false
-          overwrite_files: true
