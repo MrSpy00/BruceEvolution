@@ -55,6 +55,7 @@ secrets.*
 credentials.*
 
 # ---- Logs, temp files and backups -----------------------------------------
+run.json
 *.log
 docker-logs/
 tmp/
