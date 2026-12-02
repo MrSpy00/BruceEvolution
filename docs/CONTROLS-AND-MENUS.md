@@ -49,14 +49,15 @@ Ana menü görünümünü `Config > Display & UI > Menu Layout` içinden **Carou
 - **Bad BLE / BLE Keyboard / Media Cmds / Presenter mode:** Telefon/bilgisayara Bluetooth klavye veya medya kumandası olarak bağlanıp DuckyScript çalıştırır.
 - **iBeacon:** Özel UUID/Major/Minor yayını.
 
-#### BLE API (`Config > System Config > Advanced > Toggling BLE API`)
+#### BLE API (`Config > System Config > Advanced > Toggle BLE API`)
 
 BLE API, cihazı NimBLE üzerinden programlanabilir bir hedefe dönüştürür. Açıldığında USB konsolu **kapanmaz**: `TeeSerialDevice` çıktıyı hem USB'ye hem BLE'ye dağıtır, girişi veri olan taraftan okur.
 
 - **Aç/Kapa:** Aynı öğeye her basışta güvenle açılıp kapanır (yeniden giriş korumalı). Heap her döngüde tam geri döner (`134 KB → 72 KB → 134 KB`), sızıntı yok.
 - **Konsol:** Açıkken Serial CLI komutları hem USB'den hem BLE üzerinden çalışır; USB'den bağlıysan yanıtları iki tarafta da görürsün.
 - **Kapatma:** `end()` sırası NimBLE'ı bozmadan yıkar — `advertising stop()` → `disconnect()` → servis `end()`leri → `deinit(true)`.
-- **Kurtarma:** USB seri portu hiç yanıt vermiyorsa `Config > System Config > Advanced > Toggling BLE API` öğesine ulaşmak için cihazı yeniden başlat; ayar `bruce.conf` içinde kalıcıdır.
+- **BLE menüleriyle çakışma:** Herhangi bir BLE menüsü (Bad BLE, BLE Keyboard, Ninebot, Presenter vb.) açılırken API otomatik kapatılır; aksi halde pil güncelleme görevi sökülmüş GATT belleğine yazıp panic verir. Menüden çıktıktan sonra API'yi yeniden açabilirsin.
+- **Kurtarma:** USB seri portu hiç yanıt vermiyorsa cihazı yeniden başlat; API durumu `bruce.conf` içinde saklanmaz, açılışta kapalıdır.
 
 ### RF (Sub-GHz: CC1101 / M5 RF433)
 - **Scan/copy:** Sabit veya taramalı frekansta OOK/ASK/FSK sinyal yakalar, analiz eder ve `.sub` olarak kaydeder.

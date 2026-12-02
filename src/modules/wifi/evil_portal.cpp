@@ -87,7 +87,9 @@ bool EvilPortal::setup() {
         options.insert(options.begin(), {"Default", [this]() { loadDefaultHtml_one(); }});
     }
 
-    loopOptions(options);
+    // Esc must cancel the setup, not fall through into starting a portal with
+    // no page loaded. -1 is loopOptions()'s "user pressed Esc" return.
+    if (loopOptions(options) < 0) return false;
     if (returnToMenu) return false;
 
     memcpy(deauth_frame, deauth_frame_default, sizeof(deauth_frame_default));
@@ -103,7 +105,7 @@ bool EvilPortal::setup() {
             for (const auto &_wifi : bruceConfig.evilWifiNames) {
                 options.emplace_back(_wifi.c_str(), [this, _wifi]() { this->apName = _wifi; });
             }
-            loopOptions(options);
+            if (loopOptions(options) < 0) return false;
         }
     }
 
@@ -116,7 +118,7 @@ bool EvilPortal::setup() {
         {"192.168.4.1", [this]() { apGateway = IPAddress(192, 168, 4, 1); }},
     };
 
-    loopOptions(options);
+    if (loopOptions(options) < 0) return false;
 
     Serial.println("Evil Portal output file: " + outputFile);
     return true;

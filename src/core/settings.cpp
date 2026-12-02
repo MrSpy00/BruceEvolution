@@ -1914,6 +1914,8 @@ void setTheme() {
 BLE_API bleApi;
 static bool ble_api_enabled = false;
 
+bool isBLEAPIEnabled() { return ble_api_enabled; }
+
 void enableBLEAPI() {
     Serial.printf("[BLE_API] toggle: enabled=%d heap=%u\n", (int)ble_api_enabled, ESP.getFreeHeap());
     if (!ble_api_enabled) {

@@ -860,7 +860,9 @@ void beaconAttack() {
 #endif
     };
     addOptionToMainMenu();
-    loopOptions(options);
+    // Esc must cancel here: BeaconMode is only assigned by the options above,
+    // so falling through would start the beacon with an uninitialised mode.
+    if (loopOptions(options) < 0) return;
 
     wifiConnected = true;
     String beaconFile = "";

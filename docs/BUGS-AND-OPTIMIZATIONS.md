@@ -146,6 +146,16 @@ Bruce v1.17 etiketinin ilerisinde bulunan ve StickS3 kararlılığını doğruda
     - *Çözüm:* `#ifdef` kaldırıldı; her zaman `esp_iface_mac_addr_set(mac, ESP_MAC_BT)` çağrılıyor. Yalnızca BT arayüz MAC'i değişiyor, base MAC ve dolayısıyla kayıtlı ayarlar korunuyor.
     - *Doğrulama:* `Bad BLE` açılıp kapatıldıktan sonra `info` MAC'i değişmedi: `14:C1:9F:D5:41:78` (öncesi ve sonrası aynı).
 
+23. **BLE API Açıkken BLE Menüsü Açılınca 60 Saniye Sonra Panic (`src/core/radio_mem.h`, `src/modules/ble_api/services/BatteryService.cpp`) — KRİTİK:**
+    - *Kök neden:* BLE API kendi NimBLE sunucusunu ve battery characteristic'ini kurup 60 saniyede bir `setValue()` çağıran bir görev başlatıyordu. API açıkken BLE menüsü (Bad BLE, BLE Keyboard, Ninebot, Presenter) aynı NimBLE yığınını kendi teardown'ı ile söküyor; API bunu bilmediği için battery görevi serbest bırakılmış GATT belleğine yazıyordu. Coredump: `Guru Meditation … StoreProhibited`, `NimBLEAttValue::setValue` ← `battery_handler_task` (`BatteryService.cpp:17`).
+    - *Çözüm:* `radioSafeBleInit()` girişine merkezi koruma eklendi: BLE API çalışıyorsa önce `enableBLEAPI()` ile kapatılıyor (görev silinir, sunucu sökülür), sonra menü kendi yığınını kuruyor. API daha sonra kullanıcı tarafından yeniden açılabilir.
+    - *Doğrulama:* BLE API ON → Bad BLE → çık → 75 saniye bekle (eski görev tetiklenme süresi) → cihaz canlı, coredump `0`. Tam 48 menü sweep'i sonrası coredump yine `0`.
+
+24. **Ninebot Cihaz Listesinde `Esc` Menüden Çıkmıyordu (`src/modules/ble/ble_ninebot.cpp`):**
+    - *Kök neden:* Cihaz listesi `loopOptions(deviceSelection)` dönüşü yok sayılıyordu. `Esc` listeyi kapatıyor, `returnToMenu` false kaldığı için dıştaki `while (!check(EscPress))` yeniden tarama başlatıyor ve aynı liste geri geliyordu; kullanıcı için menü "donmuş" görünüyordu.
+    - *Çözüm:* `if (loopOptions(deviceSelection) < 0 || returnToMenu) return;` — `Esc` artık Ninebot'tan çıkıp Bluetooth menüsüne dönüyor.
+    - *Doğrulama:* Ninebot aç → `Esc` → `Actual Menu: Bluetooth` → `Esc` → `Main Menu`.
+
 ### 3.1 Bütünsel Menü/Çökme Taraması (v0.1 final)
 
 Cihaz üzerinde 48 menü yolu açılıp her birinde `Esc` ×3 sonrası `info` ile canlılık doğrulandı:
@@ -166,8 +176,8 @@ PlatformIO ve `esp-idf-size` çıktılarıyla doğrulanan final `v0.1` derleme s
 | Hedef Ortam | Birleşik `.bin` Boyutu | `firmware.bin` | PIO Flash (8 MB) | PIO RAM (`.data+.bss`) | DIRAM Kullanılan / Boş (341,760 B) | SHA-256 (`Bruce-<env>.bin`) |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
 | **`m5stack-sticks3` (Stok)** | `4,809,936 B` | `4,744,400 B` | `4,743,859 B` (`%56.6`) | `131,948 B` (`%40.3`) | — | `95e52a3a095a2319063c967505039217a231993ac638da445259b18a3bb4c356` |
-| **`m5stack-sticks3-evolution` (`0.1`)** | `4,727,744 B` | `4,662,208 B` | `4,661,663 B` (`%55.6`) | `130,692 B` (`%39.9`) | — | `fc46b8c81eed33450f45d08a5c4a83fbfc8ab3b28ba85c2d86fab1d3d8f9af71` |
-| **`m5stack-sticks3-evolution-lite` (`0.1`)** | `2,846,688 B` | `2,780,663 B` (`%33.2`) | `2,780,663 B` (`%33.2`) | `114,700 B` (`%35.0`) | — | `a2a635c59220f4917b718e850d55fd3904f47b87171aae85c826d5a6eb56d669` |
+| **`m5stack-sticks3-evolution` (`0.1`)** | `4,727,840 B` | `4,662,304 B` | `4,661,755 B` (`%55.6`) | `130,700 B` (`%39.9`) | — | `f8a311ec46e86dfd387fb372416dd435012e0e6408177a6be6a6fb581af6b431` |
+| **`m5stack-sticks3-evolution-lite` (`0.1`)** | `2,846,720 B` | `2,781,184 B` | `2,780,671 B` (`%33.1`) | `114,700 B` (`%35.0`) | — | `23261fcd6bfbd3e83e46bf4db181a353d0562ada45770915c5d4d260aedd5c76` |
 
-- `m5stack-sticks3-evolution-lite`, M5Launcher `bruce1` (`4,325,376 B`) yuvasında `1,544,880 B` boş alan bırakır.
+- `m5stack-sticks3-evolution-lite`, M5Launcher `bruce1` (`4,325,376 B`) yuvasında `1,478,656 B` boş alan bırakır.
 - İkili dosya içi sürüm doğrulaması: `m5stack-sticks3-evolution` için `0.1` (`BruceEvo-0.1`), `m5stack-sticks3-evolution-lite` için `0.1` (`BruceEvo-0.1-Lite`).
