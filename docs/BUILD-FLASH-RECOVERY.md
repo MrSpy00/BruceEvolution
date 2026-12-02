@@ -11,7 +11,7 @@ Bu rehber, **M5StickS3** (`ESP32-S3-PICO-1-N8R8`, 8 MB Flash, 8 MB Octal PSRAM) 
 | PlatformIO Ortamı (`-e`) | Açıklama | Ne Zaman Kullanılır? |
 | :--- | :--- | :--- |
 | **`m5stack-sticks3-evolution`** | **Ana sürüm (`0.1`).** Tüm modüller açık (WiFi, NimBLE, CC1101, nRF24, IR, WebUI, BadUSB, ESP-NOW, GPS, `mquickjs`, ES8311 ses/mikrofon, NFC/RFID, WireGuard, LibSSH), log yükü kapalı (`CORE_DEBUG_LEVEL=0`), bölüm ölü kod temizliği (`-ffunction-sections -fdata-sections`) ve tüm Evolution kararlılık yamaları etkin. | Doğrudan USB-C üzerinden tam flash kurulumu için birincil tercih. |
-| **`m5stack-sticks3-evolution-lite`** | **Hafif sürüm (`0.1-lite`).** `LITE_VERSION=1` ve `[env_light]` kütüphane seti ile derlenir; ikili dosya boyutu M5Launcher `bruce1` (`4.125 MiB`) yuvasına sığacak kadar küçüktür. | M5Launcher çoklu-boot kurulumunda veya minimum dahili RAM tüketimi istendiğinde. |
+| **`m5stack-sticks3-evolution-lite`** | **Hafif sürüm (`0.1`).** `LITE_VERSION=1` ve `[env_light]` kütüphane seti ile derlenir; ikili dosya boyutu M5Launcher `bruce1` (`4.125 MiB`) yuvasına sığacak kadar küçüktür. | M5Launcher çoklu-boot kurulumunda veya minimum dahili RAM tüketimi istendiğinde. |
 | **`m5stack-sticks3`** | **Stok Bruce v1.17 tabanı.** Hiçbir Evolution yaması veya markalaması içermez. | Karşılaştırma ve geri dönüş (fallback) referansı olarak. |
 
 ---

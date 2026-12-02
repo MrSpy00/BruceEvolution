@@ -73,19 +73,19 @@ Stok `[env:m5stack-sticks3]` ortamı karşılaştırma referansı olarak tamamen
 | :--- | :--- | :--- | :--- |
 | `m5stack-sticks3` | `Bruce-m5stack-sticks3.bin` | `dev` | Stok Bruce v1.17 referansı (dokunulmamış) |
 | `m5stack-sticks3-evolution` | `BruceEvolution-v0.1-m5stack-sticks3.bin` (`Bruce-m5stack-sticks3-evolution.bin`) | `0.1` | **Tam özellikli** (WiFi, NimBLE, CC1101, nRF24, IR, Spectrum, WebUI, BadUSB, ESP-NOW, GPS, `ESP32-PsRamFS`, `mquickjs`, ES8311 Hoparlör+Mikrofon, NFC/RFID, WireGuard, LibSSH) + tüm Evolution yamaları |
-| `m5stack-sticks3-evolution-lite` | `BruceEvolution-v0.1-m5stack-sticks3-lite.bin` (`Bruce-m5stack-sticks3-evolution-lite.bin`) | `0.1-lite` | **Hafif (`LITE_VERSION=1`)**: `[env_light]` kütüphane seti + `M5Unified` + mikrofon/FFT + CC1101 + nRF24 + BLE + WiFi + WebUI (M5Launcher `bruce1` yuvasına uyumlu) |
+| `m5stack-sticks3-evolution-lite` | `BruceEvolution-v0.1-m5stack-sticks3-lite.bin` (`Bruce-m5stack-sticks3-evolution-lite.bin`) | `0.1` | **Hafif (`LITE_VERSION=1`)**: `[env_light]` kütüphane seti + `M5Unified` + mikrofon/FFT + CC1101 + nRF24 + BLE + WiFi + WebUI (M5Launcher `bruce1` yuvasına uyumlu) |
 
 ### 4. Doğrulanmış `v0.1` Derleme Ölçümleri
 
 PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) ve `esp-idf-size` ile doğrulanmış final `v0.1` değerleri:
 
-| Metrik | Stok `m5stack-sticks3` | `m5stack-sticks3-evolution` (`0.1`) | `m5stack-sticks3-evolution-lite` (`0.1-lite`) |
+| Metrik | Stok `m5stack-sticks3` | `m5stack-sticks3-evolution` (`0.1`) | `m5stack-sticks3-evolution-lite` (`0.1`) |
 | :--- | ---: | ---: | ---: |
 | **PIO RAM (`.data + .bss`)** | `131,884 B` (`%40.2`) | `130,684 B` (`%39.9`, **-1,264 B**) | `114,700 B` (`%35.0`, **-17,248 B**) |
 | **Kullanılan / Boş DIRAM (341,760 B)** | `226,479` / `115,281 B` (`%66.27`) | `225,071` / `116,689 B` (`%65.86`, **+1,408 B boş**) | `201,823` / `139,937 B` (`%59.05`, **+24,656 B boş**) |
 | **PIO Flash (8 MB)** | `4,743,859 B` (`%56.6`) | `4,658,847 B` (`%55.5`, **-85,012 B**) | `2,780,519 B` (`%33.1`, **-1,963,340 B**) |
 | **`firmware.bin` Boyutu** | `4,744,400 B` | `4,659,440 B` (**-82,192 B**) | `2,780,800 B` (`bruce1` yuvasında `1,544,432 B` boş) |
-| **Birleşik `.bin` (`0x0`)** | `4,809,936 B` | `4,727,744 B` (**-82,192 B**) | `2,846,704 B` (**-1,963,232 B**) |
+| **Birleşik `.bin` (`0x0`)** | `4,809,936 B` | `4,727,744 B` (**-82,192 B**) | `2,846,688 B` (**-1,963,232 B**) |
 
 ### 5. M5StickS3 Donanım Özeti ve Modül Pinleri
 
@@ -157,19 +157,19 @@ The stock `[env:m5stack-sticks3]` target stays untouched as a fallback baseline.
 | :--- | :--- | :--- | :--- |
 | `m5stack-sticks3` | `Bruce-m5stack-sticks3.bin` | `dev` | Untouched stock Bruce v1.17 baseline |
 | `m5stack-sticks3-evolution` | `BruceEvolution-v0.1-m5stack-sticks3.bin` (`Bruce-m5stack-sticks3-evolution.bin`) | `0.1` | **Full-featured** (WiFi, NimBLE, CC1101, nRF24, IR, Spectrum, WebUI, BadUSB, ESP-NOW, GPS, `ESP32-PsRamFS`, `mquickjs`, ES8311 Speaker+Mic, NFC/RFID, WireGuard, LibSSH) + all Evolution patches |
-| `m5stack-sticks3-evolution-lite` | `BruceEvolution-v0.1-m5stack-sticks3-lite.bin` (`Bruce-m5stack-sticks3-evolution-lite.bin`) | `0.1-lite` | **Ultra-lean (`LITE_VERSION=1`)**: `[env_light]` deps + `M5Unified` + Mic/FFT + CC1101 + nRF24 + BLE + WiFi + WebUI (fits M5Launcher `bruce1` slot) |
+| `m5stack-sticks3-evolution-lite` | `BruceEvolution-v0.1-m5stack-sticks3-lite.bin` (`Bruce-m5stack-sticks3-evolution-lite.bin`) | `0.1` | **Ultra-lean (`LITE_VERSION=1`)**: `[env_light]` deps + `M5Unified` + Mic/FFT + CC1101 + nRF24 + BLE + WiFi + WebUI (fits M5Launcher `bruce1` slot) |
 
 ### 4. Verified `v0.1` Build Benchmarks
 
 Measured with PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) and `esp-idf-size`:
 
-| Metric | Stock `m5stack-sticks3` | `m5stack-sticks3-evolution` (`0.1`) | `m5stack-sticks3-evolution-lite` (`0.1-lite`) |
+| Metric | Stock `m5stack-sticks3` | `m5stack-sticks3-evolution` (`0.1`) | `m5stack-sticks3-evolution-lite` (`0.1`) |
 | :--- | ---: | ---: | ---: |
 | **PIO RAM (`.data + .bss`)** | `131,884 B` (`40.2%`) | `130,684 B` (`39.9%`, **-1,264 B**) | `114,700 B` (`35.0%`, **-17,248 B**) |
 | **DIRAM Used / Free (341,760 B)** | `226,479` / `115,281 B` (`66.27%`) | `225,071` / `116,689 B` (`65.86%`, **+1,408 B free**) | `201,823` / `139,937 B` (`59.05%`, **+24,656 B free**) |
 | **PIO Flash (8 MB)** | `4,743,859 B` (`56.6%`) | `4,658,847 B` (`55.5%`, **-85,012 B**) | `2,780,519 B` (`33.1%`, **-1,963,340 B**) |
 | **`firmware.bin` Size** | `4,744,400 B` | `4,659,440 B` (**-82,192 B**) | `2,780,800 B` (`1,544,432 B` spare in `bruce1` slot) |
-| **Merged `.bin` (`0x0`)** | `4,809,936 B` | `4,727,744 B` (**-82,192 B**) | `2,846,704 B` (**-1,963,232 B**) |
+| **Merged `.bin` (`0x0`)** | `4,809,936 B` | `4,727,744 B` (**-82,192 B**) | `2,846,688 B` (**-1,963,232 B**) |
 
 ### 5. M5StickS3 Wiring Summary
 

@@ -167,7 +167,7 @@ PlatformIO ve `esp-idf-size` çıktılarıyla doğrulanan final `v0.1` derleme s
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
 | **`m5stack-sticks3` (Stok)** | `4,809,936 B` | `4,744,400 B` | `4,743,859 B` (`%56.6`) | `131,948 B` (`%40.3`) | — | `95e52a3a095a2319063c967505039217a231993ac638da445259b18a3bb4c356` |
 | **`m5stack-sticks3-evolution` (`0.1`)** | `4,727,744 B` | `4,662,208 B` | `4,661,663 B` (`%55.6`) | `130,692 B` (`%39.9`) | — | `fc46b8c81eed33450f45d08a5c4a83fbfc8ab3b28ba85c2d86fab1d3d8f9af71` |
-| **`m5stack-sticks3-evolution-lite` (`0.1-lite`)** | `2,846,704 B` | `2,780,663 B` (`%33.2`) | `2,780,663 B` (`%33.2`) | `114,700 B` (`%35.0`) | — | `0b51c4a580674253a7a50e281c1ecfff172d55deeb1fdc44568ebc733cdf0a68` |
+| **`m5stack-sticks3-evolution-lite` (`0.1`)** | `2,846,688 B` | `2,780,663 B` (`%33.2`) | `2,780,663 B` (`%33.2`) | `114,700 B` (`%35.0`) | — | `a2a635c59220f4917b718e850d55fd3904f47b87171aae85c826d5a6eb56d669` |
 
 - `m5stack-sticks3-evolution-lite`, M5Launcher `bruce1` (`4,325,376 B`) yuvasında `1,544,880 B` boş alan bırakır.
-- İkili dosya içi sürüm doğrulaması: `m5stack-sticks3-evolution` için `0.1` (`BruceEvo-0.1`), `m5stack-sticks3-evolution-lite` için `0.1-lite` (`BruceEvo-0.1-Lite`).
+- İkili dosya içi sürüm doğrulaması: `m5stack-sticks3-evolution` için `0.1` (`BruceEvo-0.1`), `m5stack-sticks3-evolution-lite` için `0.1` (`BruceEvo-0.1-Lite`).
