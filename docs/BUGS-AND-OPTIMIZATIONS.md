@@ -108,6 +108,33 @@ Bruce v1.17 etiketinin ilerisinde bulunan ve StickS3 kararlılığını doğruda
    - `wire_tools.h`, `jtag_scan.cpp`, `continuity.cpp`: ESP32-S3 Flash/PSRAM (`26..37`), USB (`19..20`), LCD (`38..41, 45`) ve `sys_i2c` (`47..48`) pinlerini kara listeye alan `wireIsReservedPin()` eklendi; `ibutton.cpp` `<= 0` pinleri engelliyor.
    - `src/modules/wifi/deauther.cpp`: `getVendorFromMAC` OUI tablosu `.dram0.bss` yerine `static constexpr` ile Flash `.rodata` bölümüne alındı.
 
+14. **BLE API Açıldığında USB Konsolunun Ölmesi ve Teardown Çökmesi (`src/modules/ble_api/`):**
+    - *Kök neden (ölü konsol):* `BLE_API::setup()` içinde `serialDevice = &serial_service;` satırı USB konsolunu BLE servisine yönlendiriyordu. Cihaz çökmüş gibi görünüyordu; yanıtlar BLE tarafına yazılıyordu.
+    - *Kök neden (teardown):* İkinci `Toggle BLE API` basışında `end()` sırası NimBLE'ı bozuyordu ve cihaz sessizce `abort()` ediyordu. `BatteryService` görev tutamacı çift oluşturuluyor/silinmiyordu.
+    - *Çözüm:* `include/SerialDevice.h` içine `TeeSerialDevice` eklendi — çıktıyı hem USB hem BLE'ye dağıtır, girişi veri olan taraftan okur, her yazımda `secondary->available()` çağırarak BLE TX kuyruğunu pompalar. `BLE_API::setup()`/`end()` yeniden girişe karşı korumalı; yıkım sırası `advertising stop()` → `disconnect()` → servis `end()`leri → `bleConsole` silme → `serialDevice = &USBserial` → `BLEDevice::deinit(true)`. `BatteryService::end()` görev tutamacını silip `nullptr` yapıyor.
+    - *Doğrulama:* Dört ardışık aç/kapa döngüsü temiz; heap `134235 → 72719 → 134123 → 72531 → 134119` (sızıntı yok), her basışta USB CLI canlı.
+
+15. **Banner'ların Menü Basışını Yutması (`src/core/display.cpp`, `src/core/settings.cpp`):**
+    - *Kök neden:* `displayInfo/Warning/Error/Success/TextLine(..., true)` fonksiyonları `while (waitKeyPress && !check(AnyKeyPress))` ile bekliyordu. Sıradaki `option` komutu banner'ı kapatıp menü aksiyonunu hiç çalıştırmıyordu; ikinci/üçüncü toggle "sessiz" görünüyordu.
+    - *Çözüm:* Ortak `waitStripeDismiss(bool)` yardımcısı: `USE_DUMMY_TFT` koruması, `delay(200)`, `while (waitKeyPress && !check(AnyKeyPress) && !check(EscPress))`, ardından basışı tüketen iki `check()`. `enableBLEAPI()` banner'larından `waitKeyPress` kaldırıldı.
+
+16. **`Esc` Sonrası İstenmeyen NTP Taraması ve Statik Dizi Taşması (`src/core/settings.cpp`):**
+    - `setClock()` içinde `loopOptions(options)` dönüşü yok sayılıyordu; `Esc` NTP taramasını başlatıyordu. Manuel saat ayarında saat/dakika/AM-PM adımlarının her biri artık `Esc`'te erken dönüyor.
+    - `setCustomUIColorSettingMenu` içindeki `static uint16_t colorStorage[32]` yeşil kanalda 33 eleman üretiyordu (`.bss` taşması). `[64]` yapıldı.
+
+17. **`MAC addr: 00:00:00:00:00:00` (`src/core/configPins.h`, `src/core/utils.cpp`):**
+    - *Kök neden:* `info` CLI komutu ve `showDeviceInfo()` `WiFi.macAddress()` kullanıyordu; WiFi açılmadan bu değer sıfır döner.
+    - *Çözüm:* `configPins.cpp` içinde zaten var olan eFuse tabanlı `getMacAddress()` için `configPins.h`'ye bildirim eklendi; iki çağrı yeri bu sürüme çevrildi. Cihazda doğrulandı: `14:C1:9F:D5:41:78`.
+
+18. **`ClockMenu::showSubMenu()` `Esc` Yutması (`src/core/menu_items/ClockMenu.cpp`):**
+    - `loopOptions(options)` dönüşü kontrol edilmiyordu; `Esc` saat menüsünü yeniden açıyordu. `if (loopOptions(options) < 0) return;` eklendi.
+
+19. **nRF24 Bilgi Ekranının `Esc` ile Kapanmaması (`src/modules/NRF24/nrf_common.cpp`):**
+    - `nrf_info()` yalnızca `check(AnyKeyPress)` bekliyordu. `while (!check(AnyKeyPress) && !check(EscPress))` yapıldı; sonrasında iki `check()` ile basış tüketiliyor.
+
+20. **About Ekranında BruceEvolution Kimliği (`src/core/utils.cpp`):**
+    - `showDeviceInfo()` artık `BRUCE_EVOLUTION` tanımlıyken `BruceEvolution: v0.1` + `Based on Bruce: 1.17` satırlarını yazıyor; stok Bruce derlemesinde eski `Bruce Version:` satırı korunuyor.
+
 ---
 
 ## 4. Doğrulanmış v0.1 Derleme Metrikleri ve SHA-256 Özetleri
@@ -117,8 +144,8 @@ PlatformIO ve `esp-idf-size` çıktılarıyla doğrulanan final `v0.1` derleme s
 | Hedef Ortam | Birleşik `.bin` Boyutu | `firmware.bin` | PIO Flash (8 MB) | PIO RAM (`.data+.bss`) | DIRAM Kullanılan / Boş (341,760 B) | SHA-256 (`Bruce-<env>.bin`) |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
 | **`m5stack-sticks3` (Stok)** | `4,809,936 B` | `4,744,400 B` | `4,743,859 B` (`%56.6`) | `131,948 B` (`%40.3`) | — | `95e52a3a095a2319063c967505039217a231993ac638da445259b18a3bb4c356` |
-| **`m5stack-sticks3-evolution` (`0.1`)** | `4,724,928 B` | `4,659,392 B` | `4,658,847 B` (`%55.5`, **-85,012 B**) | `130,684 B` (`%39.9`, **-1,264 B**) | — | `6f24e90f3a59323a6192b46c04b82b36e39e294ecf3cc3b320c19ab6d8dddef9` |
-| **`m5stack-sticks3-evolution-lite` (`0.1-lite`)** | `2,846,560 B` | `2,780,519 B` (`%33.1`) | `2,780,519 B` (`%33.1`, **-1,963,340 B**) | `114,700 B` (`%35.0`, **-17,248 B**) | — | `2fab0ff07965fa41850c9fc1b291bec3c450210344121484bac0d8470ce5dc9e` |
+| **`m5stack-sticks3-evolution` (`0.1`)** | `4,727,680 B` | `4,662,144 B` | `4,661,599 B` (`%55.6`) | `130,692 B` (`%39.9`) | — | `0c6c7efc3d33778f24a19ecb6a8a2036831c7fd88171d305c2b9fad55caafc3c` |
+| **`m5stack-sticks3-evolution-lite` (`0.1-lite`)** | `2,846,704 B` | `2,780,663 B` (`%33.2`) | `2,780,663 B` (`%33.2`) | `114,700 B` (`%35.0`) | — | `81bf9ee32aea4c925de93176309ace8224df97569c3149a56e7013cc5f8fe86c` |
 
 - `m5stack-sticks3-evolution-lite`, M5Launcher `bruce1` (`4,325,376 B`) yuvasında `1,544,880 B` boş alan bırakır.
 - İkili dosya içi sürüm doğrulaması: `m5stack-sticks3-evolution` için `0.1` (`BruceEvo-0.1`), `m5stack-sticks3-evolution-lite` için `0.1-lite` (`BruceEvo-0.1-Lite`).

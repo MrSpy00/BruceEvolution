@@ -136,7 +136,12 @@ void updateTimeStr(struct tm timeInfo) {
 void showDeviceInfo() {
     ScrollableTextArea area = ScrollableTextArea("DEVICE INFO");
 
+#ifdef BRUCE_EVOLUTION
+    area.addLine("BruceEvolution: v" + String(BRUCE_VERSION));
+    area.addLine("Based on Bruce: 1.17");
+#else
     area.addLine("Bruce Version: " + String(BRUCE_VERSION));
+#endif
     area.addLine("EEPROM size: " + String(EEPROMSIZE));
     area.addLine("");
     area.addLine("[MEMORY]");
