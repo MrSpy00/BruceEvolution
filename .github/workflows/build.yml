@@ -1,0 +1,128 @@
+---
+name: Build and Release BruceEvolution
+
+# BruceEvolution ships two M5StickS3 targets, not the whole Bruce board matrix.
+# On a v* tag this builds both, merges each into a single flashable image and
+# attaches it to that tag's release. Nothing is written to betaRelease or
+# lastRelease, and no asset from another project can end up here.
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+    paths:
+      - "src/**.cpp"
+      - "src/**.h"
+      - "include/**.h"
+      - "boards/**.ini"
+      - "platformio.ini"
+      - ".github/workflows/build.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/**.cpp"
+      - "src/**.h"
+      - "include/**.h"
+      - "boards/**.ini"
+      - "platformio.ini"
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build ${{ matrix.env }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        env:
+          - m5stack-sticks3-evolution
+          - m5stack-sticks3-evolution-lite
+          - m5stack-sticks3
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # mquickjs generates its headers with a 32-bit host compiler.
+      - name: Install host build deps
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-multilib libc6-dev-i386
+
+      - name: Cache PlatformIO packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: ${{ runner.os }}-platformio-${{ hashFiles('platformio.ini', 'boards/**/*.ini') }}
+          restore-keys: ${{ runner.os }}-platformio-
+
+      - name: Cache project libraries
+        uses: actions/cache@v4
+        with:
+          path: .pio/libdeps
+          key: ${{ runner.os }}-pio-${{ matrix.env }}-${{ hashFiles('platformio.ini', 'boards/**/*.ini') }}
+          restore-keys: ${{ runner.os }}-pio-${{ matrix.env }}-
+
+      - name: Install PlatformIO
+        run: pip install platformio requests esptool intelhex
+
+      - name: Build merged firmware
+        run: platformio run -e ${{ matrix.env }} -t build-firmware | tee build-${{ matrix.env }}.log
+
+      - name: Build log tail
+        if: always()
+        run: tail -n 60 build-${{ matrix.env }}.log || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.env }}
+          path: Bruce-*.bin
+          retention-days: 7
+          if-no-files-found: error
+
+  release:
+    name: Attach binaries to the tag release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: artifacts
+
+      - name: Rename to the published asset names
+        run: |
+          set -euo pipefail
+          tag="${{ github.ref_name }}"
+          mkdir -p out
+          cp "artifacts/Bruce-m5stack-sticks3-evolution.bin"      "out/BruceEvolution-${tag}-m5stack-sticks3.bin"
+          cp "artifacts/Bruce-m5stack-sticks3-evolution-lite.bin" "out/BruceEvolution-${tag}-m5stack-sticks3-lite.bin"
+          ( cd out && sha256sum *.bin > SHA256SUMS.txt )
+          cat out/SHA256SUMS.txt
+
+      # Only this workflow's own assets are replaced; the release body and any
+      # unrelated files are left untouched.
+      - name: Upload assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: out/*
+          fail_on_unmatched_files: true
+          make_latest: true
+          generate_release_notes: false
+          overwrite_files: true
