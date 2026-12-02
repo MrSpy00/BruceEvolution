@@ -135,6 +135,28 @@ Bruce v1.17 etiketinin ilerisinde bulunan ve StickS3 kararlılığını doğruda
 20. **About Ekranında BruceEvolution Kimliği (`src/core/utils.cpp`):**
     - `showDeviceInfo()` artık `BRUCE_EVOLUTION` tanımlıyken `BruceEvolution: v0.1` + `Based on Bruce: 1.17` satırlarını yazıyor; stok Bruce derlemesinde eski `Bruce Version:` satırı korunuyor.
 
+21. **iBeacon Açıldığında Cihazın Çökmesi (`src/modules/ble/ble_spam.cpp`):**
+    - *Kök neden:* `ibeacon()` döngüsü her 20 ms'de bir `pAdvertising->start()` çağırıyordu. NimBLE host görevi bu hızda start/stop yığını kaldıramadı ve `nimble_host` görevinde stack overflow verdi (coredump ile doğrulandı). Ayrıca BT interface MAC'i `BLEDevice::init()` çağrılmadan **önce** yazılıyordu; yarı yapılandırılmış denetleyici ilk reklamda çöküyordu.
+    - *Çözüm:* Reklam bir kez başlatılıp tutuluyor; döngü yalnızca tuş kontrolü yapıyor. MAC, `radioSafeBleInit()` sonrasına taşındı. `BLEDevice::deinit()` sonrası 120 ms bekleme eklendi — çağıranın sonraki komutu yıkım tamamlanmadan gelmiyor.
+    - *Doğrulama:* Cihaz iBeacon açıkken canlı kalıyor, `nav esc` ile ana menüye dönüyor, sonrasında `info` yanıt veriyor.
+
+22. **`setBleMac()` Base MAC'i Kalıcı Olarak Eziyordu (`src/modules/badusb_ble/ducky_typer.cpp`) — KRİTİK:**
+    - *Kök neden:* Kod `#ifdef ESP_MAC_BT` ile dal seçiyordu, ancak `ESP_MAC_BT` bir **enum sabiti**, önişlemci makrosu değil. Koşul her zaman false olduğu için `#else` dalındaki `esp_base_mac_addr_set(mac)` çalışıyordu. Bu, çipin **base MAC'ini** çalışma zamanında kalıcı olarak değiştiriyordu.
+    - *Etki:* `configPins.cpp` cihaz ayarlarını `brucePins.conf` içinde MAC adresi anahtarıyla saklıyor (`obj[getMacAddress()]`). Base MAC değişince kayıtlı pin haritası "başka cihaz" sanılıp yok sayılıyor; kullanıcı pin ayarlarının kendiliğinden sıfırlandığını görüyordu. Ayrıca `info` çıktısındaki MAC, BLE modülü kullanıldıktan sonra `14:C1:…` yerine `88:3B:…` (Logitech OUI) gösteriyordu.
+    - *Çözüm:* `#ifdef` kaldırıldı; her zaman `esp_iface_mac_addr_set(mac, ESP_MAC_BT)` çağrılıyor. Yalnızca BT arayüz MAC'i değişiyor, base MAC ve dolayısıyla kayıtlı ayarlar korunuyor.
+    - *Doğrulama:* `Bad BLE` açılıp kapatıldıktan sonra `info` MAC'i değişmedi: `14:C1:9F:D5:41:78` (öncesi ve sonrası aynı).
+
+### 3.1 Bütünsel Menü/Çökme Taraması (v0.1 final)
+
+Cihaz üzerinde 48 menü yolu açılıp her birinde `Esc` ×3 sonrası `info` ile canlılık doğrulandı:
+
+```
+OK: 48
+BAD: []
+```
+
+Sweep sonrası coredump bölgesi (`0x7F0000`, 64 KB) tamamen boş — hiçbir panic kaydı yok.
+
 ---
 
 ## 4. Doğrulanmış v0.1 Derleme Metrikleri ve SHA-256 Özetleri
@@ -144,8 +166,8 @@ PlatformIO ve `esp-idf-size` çıktılarıyla doğrulanan final `v0.1` derleme s
 | Hedef Ortam | Birleşik `.bin` Boyutu | `firmware.bin` | PIO Flash (8 MB) | PIO RAM (`.data+.bss`) | DIRAM Kullanılan / Boş (341,760 B) | SHA-256 (`Bruce-<env>.bin`) |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
 | **`m5stack-sticks3` (Stok)** | `4,809,936 B` | `4,744,400 B` | `4,743,859 B` (`%56.6`) | `131,948 B` (`%40.3`) | — | `95e52a3a095a2319063c967505039217a231993ac638da445259b18a3bb4c356` |
-| **`m5stack-sticks3-evolution` (`0.1`)** | `4,727,680 B` | `4,662,144 B` | `4,661,599 B` (`%55.6`) | `130,692 B` (`%39.9`) | — | `0c6c7efc3d33778f24a19ecb6a8a2036831c7fd88171d305c2b9fad55caafc3c` |
-| **`m5stack-sticks3-evolution-lite` (`0.1-lite`)** | `2,846,704 B` | `2,780,663 B` (`%33.2`) | `2,780,663 B` (`%33.2`) | `114,700 B` (`%35.0`) | — | `81bf9ee32aea4c925de93176309ace8224df97569c3149a56e7013cc5f8fe86c` |
+| **`m5stack-sticks3-evolution` (`0.1`)** | `4,727,744 B` | `4,662,208 B` | `4,661,663 B` (`%55.6`) | `130,692 B` (`%39.9`) | — | `fc46b8c81eed33450f45d08a5c4a83fbfc8ab3b28ba85c2d86fab1d3d8f9af71` |
+| **`m5stack-sticks3-evolution-lite` (`0.1-lite`)** | `2,846,704 B` | `2,780,663 B` (`%33.2`) | `2,780,663 B` (`%33.2`) | `114,700 B` (`%35.0`) | — | `0b51c4a580674253a7a50e281c1ecfff172d55deeb1fdc44568ebc733cdf0a68` |
 
 - `m5stack-sticks3-evolution-lite`, M5Launcher `bruce1` (`4,325,376 B`) yuvasında `1,544,880 B` boş alan bırakır.
 - İkili dosya içi sürüm doğrulaması: `m5stack-sticks3-evolution` için `0.1` (`BruceEvo-0.1`), `m5stack-sticks3-evolution-lite` için `0.1-lite` (`BruceEvo-0.1-Lite`).
