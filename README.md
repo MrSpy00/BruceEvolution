@@ -34,6 +34,8 @@
 | [docs/BUILD-FLASH-RECOVERY.md](docs/BUILD-FLASH-RECOVERY.md) | PlatformIO derleme adımları, `esptool` 8 MB yedekleme/silme/flashlama, LittleFS kurtarma ve Web Flasher |
 | [docs/BUGS-AND-OPTIMIZATIONS.md](docs/BUGS-AND-OPTIMIZATIONS.md) | `v0.1` kök nedenli hata düzeltmeleri, P0/P1/P2 kararlılık yamaları, bellek kazanımları ve SHA-256 tablosu |
 | [docs/ROADMAP-AND-RESEARCH.md](docs/ROADMAP-AND-RESEARCH.md) | Faz-2 yol haritası: Flipper/Marauder/GhostESP açıkları, `BMI270`/`ES8311`/USB-OTG/ESP-NOW, 60 FPS Aseprite/PSRAM UI, Türkçe dil ve 2 tuş profil sistemi |
+| [docs/LAUNCHER-CATALOG.md](docs/LAUNCHER-CATALOG.md) | M5Launcher kataloğuna (`catalog.html`) ekleme: LauncherHub kaydı, `merged` format, cover görseli, kime ulaşılır, sürüm güncelleme |
+| [NOTICE.md](NOTICE.md) | Upstream Bruce atfı, AGPL yükümlülükleri ve 1.17'ye göre yapılan değişikliklerin özeti |
 
 ---
 
