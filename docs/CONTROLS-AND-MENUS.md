@@ -2,6 +2,14 @@
 
 M5StickS3'te dokunmatik ekran veya döner kodlayıcı (encoder) yoktur. Tüm arayüz iki fiziksel tuşla yönetilir: ön yüzdeki **`SEL` (`G11`)** ve yan kenardaki **`DW` (`G12`)**. Bu rehber, BruceEvolution v0.1 ile tüm menüleri ve kısayolları takılmadan kullanman için hazırlandı.
 
+### English summary
+
+- `SEL` (`G11`): short press = Next; double/long press (>600 ms) = Select/Enter.
+- `DW` (`G12`): short press = Previous; double/long press = `Esc`/Back/Cancel.
+- The first press after the screen dims only wakes it; press again to act.
+- `Config > System Config > Advanced > Toggle BLE API` starts the BLE CLI. Opening any BLE menu automatically turns the API off to protect the shared NimBLE stack; re-enable it afterwards.
+- Serial CLI equivalents: `nav esc`, `nav next`, `nav sel`, `option <n>`, `options`, `info`, `free`, `evo_mem`.
+
 ---
 
 ## 1. İki Tuşlu (`SEL` + `DW`) Kontrol Haritası

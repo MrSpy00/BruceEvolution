@@ -47,7 +47,8 @@ jobs:
         env:
           - m5stack-sticks3-evolution
           - m5stack-sticks3-evolution-lite
-          - m5stack-sticks3
+
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v4
@@ -58,8 +59,15 @@ jobs:
         with:
           python-version: "3.13"
 
-      # mquickjs generates its headers with a 32-bit host compiler.
+      - name: Cache pip downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-platformio-v1
+
+      # mquickjs (full profile only) generates its headers with a 32-bit host compiler.
       - name: Install host build deps
+        if: matrix.env == 'm5stack-sticks3-evolution'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-multilib libc6-dev-i386
 
       - name: Cache PlatformIO packages

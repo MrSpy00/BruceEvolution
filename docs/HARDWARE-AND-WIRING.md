@@ -2,6 +2,14 @@
 
 Bu rehber, **M5StickS3** (`ESP32-S3-PICO-1-N8R8`) kartı üzerinde **BruceEvolution** çalıştırırken bilmen gereken tüm pinleri, harici RF/NFC/GPS bağlantılarını ve kartı yakmamak için dikkat etmen gereken donanım sınırlarını özetler.
 
+### English summary
+
+- Shared SPI bus: `SCK=G5`, `MISO=G4`, `MOSI=G6`; CS pins: SD `G7`, CC1101 `G2`, nRF24 `G8` (`CE=G1`), PN532 `G43`.
+- Grove I2C: `SDA=G9`, `SCL=G10`; internal `sys_i2c`: `SDA=G47`, `SCL=G48` (PMIC, ES8311, BMI270).
+- IR: TX `G46`, RX `G42`. Buttons: `SEL=G11`, `DW=G12`. USB: `D-=G19`, `D+=G20`.
+- Never drive `G26..G37` (flash/PSRAM) or the display/USB pins; power external modules from the correct rail and add a 10–47 µF capacitor across nRF24 VCC/GND.
+- Full pin tables, Hat2-Bus pinout and per-module wiring follow in Turkish.
+
 ---
 
 ## 1. M5StickS3 Donanım Özeti

@@ -2,6 +2,13 @@
 
 Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.1** sürümüne geçerken M5StickS3 (`ESP32-S3-PICO-1-N8R8`) üzerinde tespit edilen ve kök nedenleriyle çözülen tüm donanım, bellek, kilitlenme ve kullanıcı arayüzü hatalarını kayıt altına alır.
 
+### English summary
+
+- 24 root-cause fixes on top of Bruce 1.17: menu `Esc` traps, iBeacon/BLE host overflow, base-MAC overwrite, BLE API teardown and battery-task use-after-free, Ninebot exit, EVIL portal/WiFi actions, pin editors, IR/deep-sleep, LittleFS recovery and DRAM savings.
+- Final validation: 48/48 menu paths open and exit, coredump region `0x7F0000` is empty.
+- Measured builds: full `4,727,840 B` (`f8a311ec…`), lite `2,846,720 B` (`4d9a06d8…`); hashes are repeated in `SHA256SUMS.txt` on the release.
+- Each section documents the symptom, root cause, fix and on-device verification; section 3.1 is the full sweep and section 4 the final build table.
+
 ---
 
 ## 1. Upstream `dev` Dalından Alınan Temel Düzeltmeler

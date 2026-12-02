@@ -2,6 +2,13 @@
 
 Bu rehber, **M5StickS3** (`ESP32-S3-PICO-1-N8R8`, 8 MB Flash, 8 MB Octal PSRAM) için BruceEvolution kaynak kodunu sıfırdan derlemeyi, tek parça `.bin` üretmeyi, `esptool` ile güvenli şekilde flashlamayı ve olası bir kilitlenme durumunda cihazı kurtarmayı adım adım açıklar.
 
+### English summary
+
+- Profiles: `m5stack-sticks3-evolution` (full `0.1`), `m5stack-sticks3-evolution-lite` (`LITE_VERSION=1`, fits the M5Launcher `bruce1` slot) and `m5stack-sticks3` (stock reference, not released).
+- Build: `git clone --recursive`, `pio run -e <env> -t build-firmware`; output `Bruce-<env>.bin` is flashed at `0x0`.
+- Flash the downloaded release with `esptool --chip esp32s3 -p <PORT> write-flash 0x0 BruceEvolution-v0.1-m5stack-sticks3.bin`; verify with `verify-flash` and the SHA-256 sums.
+- Recovery: keep an 8 MB full-flash backup, use `erase-flash` for a clean install, and reflash the backup or the official image if the device stops booting.
+
 ---
 
 ## 1. Derleme Ortamları ve Hedefler

@@ -2,6 +2,13 @@
 
 Bu belge, BruceEvolution'ın **M5Launcher** cihaz içi kataloğunda (`https://bmorcelli.github.io/Launcher/catalog.html`) listelenmesi için gereken her adımı anlatır. Katalog, M5Burner/LauncherHub altyapısı üzerinden çalışır; GitHub'a dosya eklemek yetmez.
 
+### English summary
+
+- The Launcher catalog reads `https://api.launcherhub.net/giveMeTheList`; entries use the M5Burner `firmwareId`/`versionId` and a `merged` install type.
+- Prepare a 320×320 PNG cover (<200 KB), the `0.1` merged binary and a one-line description; upload through the LauncherHub/M5Burner submission flow.
+- Do not publish a new version by editing the catalog JSON; create a version in LauncherHub and let the catalog pick it up.
+- The full Turkish walkthrough, API fields, contacts and update procedure follow below.
+
 ---
 
 ## 1. Katalog nasıl çalışıyor

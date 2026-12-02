@@ -1,6 +1,6 @@
 <div align="center">
 
-# BruceEvolution
+<img src="docs/assets/bruceevolution-banner.png" alt="BruceEvolution — M5StickS3 ESP32-S3 firmware" width="100%">
 
 **M5StickS3 (ESP32-S3-PICO-1-N8R8) için kararlı, tam özellikli ve kaynak koddan derlenen Bruce Firmware dağıtımı**
 
@@ -33,7 +33,7 @@
 | [docs/CONTROLS-AND-MENUS.md](docs/CONTROLS-AND-MENUS.md) | 2 tuşlu (`SEL=G11`, `DW=G12`) kontrol rehberi, tüm menüler, ayar tuzakları ve Serial CLI komutları |
 | [docs/BUILD-FLASH-RECOVERY.md](docs/BUILD-FLASH-RECOVERY.md) | PlatformIO derleme adımları, `esptool` 8 MB yedekleme/silme/flashlama, LittleFS kurtarma ve Web Flasher |
 | [docs/BUGS-AND-OPTIMIZATIONS.md](docs/BUGS-AND-OPTIMIZATIONS.md) | `v0.1` kök nedenli hata düzeltmeleri, P0/P1/P2 kararlılık yamaları, bellek kazanımları ve SHA-256 tablosu |
-| [docs/ROADMAP-AND-RESEARCH.md](docs/ROADMAP-AND-RESEARCH.md) | Faz-2 yol haritası: Flipper/Marauder/GhostESP açıkları, `BMI270`/`ES8311`/USB-OTG/ESP-NOW, 60 FPS Aseprite/PSRAM UI, Türkçe dil ve 2 tuş profil sistemi |
+| [docs/COMPARISON.md](docs/COMPARISON.md) | BruceEvolution v0.1 vs resmi Bruce 1.17 vs Apead 1.16.1: boyut, RAM, boot, menü gecikmesi, kararlılık ve özellik karşılaştırması (TR/EN) |
 | [docs/LAUNCHER-CATALOG.md](docs/LAUNCHER-CATALOG.md) | M5Launcher kataloğuna (`catalog.html`) ekleme: LauncherHub kaydı, `merged` format, cover görseli, kime ulaşılır, sürüm güncelleme |
 | [NOTICE.md](NOTICE.md) | Upstream Bruce atfı, AGPL yükümlülükleri ve 1.17'ye göre yapılan değişikliklerin özeti |
 
@@ -47,7 +47,7 @@
 
 **BruceEvolution**, [BruceDevices/firmware](https://github.com/BruceDevices/firmware) **v1.17** kararlı sürümü temel alınarak **M5StickS3** donanımı için geliştirilmiş, StickS3'e özel donanım/kararlılık yamaları ve bellek telemetrisi eklenmiş özel bir firmware dağıtımıdır. Resmi **AGPL-3.0** lisansı korunmuştur.
 
-M5Launcher kataloğunda yer alan `Apead` derlemeleri (`Bruce 1.16.1-m5stack-sticks3`), SHA-256 doğrulaması ile de teyit edildiği üzere özel kod içermeyen ham resmi `1.16.1` ikili dosyalarının aynasıdır. Stripped LTO `.bin` dosyalarını tersine mühendislik ile yamalamak yerine doğrudan resmi `v1.17` kaynak kodundan derleme yapmak; en güncel radyo/protokol düzeltmelerini, derleme zamanı bayrak kontrolünü, temiz yama yönetimini ve modüler geliştirme esnekliğini sağlar.
+M5Launcher kataloğundaki `Apead` kaydı (`Bruce 1.16.1-m5stack-sticks3`) upstream **1.16.1** sürüm notlarını ve resmi `Bruce-m5stack-sticks3.bin` dosya adını taşır; indirme captcha ile korunduğu için ikili byte düzeyinde doğrulanmamıştır. BruceEvolution, hazır bir 1.16.1 imajını yamamak yerine doğrudan resmi **v1.17** kaynak kodundan derlenir; bu sayede en güncel radyo/protokol düzeltmeleri, derleme zamanı bayrak kontrolü, temiz yama yönetimi ve modüler geliştirme esnekliği korunur.
 
 ### 2. BruceEvolution v0.1 Özellikleri ve Düzeltmeleri
 
@@ -63,6 +63,7 @@ Stok `[env:m5stack-sticks3]` ortamı karşılaştırma referansı olarak tamamen
   - **IR RX Parazit ve ISR Düzeltmesi (Issue #2730 / #2960):** `src/modules/ir/ir_read.cpp` içinde `G42` alıcı hattı için `INPUT_PULLUP` + `350 ms` açılış settle koruması eklendi ve çıkışta `irrecv.disableIRIn()` çağrıldı.
   - **LittleFS Dolu Açılış Kurtarması (Issue #2848 / #2298):** `src/core/sd_functions.cpp` ve `src/main.cpp` içinde `checkLittleFsSize()` erken önyüklemede sonsuz tuş kilidine girmeden Seri CLI üzerinden temizlik yapılmasına izin verir.
   - **2 Tuşlu Çıkış ve Menü Kararlılığı:** `HAS_2_BUTTONS` altından hatalı `HAS_3_BUTTONS` takma adı kaldırıldı; `hal_buttons_poll_2()` uyandırma hayalet basışı giderildi; `wakeUpScreen()` bloklamayan pencereye alındı; 8 özyinelemeli menü döngüsel hale getirildi; BLE Spam, Sniffer, GPS, RF, RFID, LoRa, Audio ve Wire Tools içindeki donma, bellek sızıntısı ve rezerve GPIO riskleri kapatıldı.
+  - **BLE Yığını ve MAC Güvenliği:** iBeacon reklam döngüsü tek seferlik reklama çevrildi; `setBleMac()` artık base MAC'i ezmiyor; BLE API pil görevi, BLE menüsü yığını söktüğünde ölü GATT belleğine yazmıyor (otomatik radio sahipliği devri); Ninebot cihaz listesi `Esc` ile kapanıyor.
   - **Wire Tools `Esc` Çıkış Düzeltmesi:** `UART Terminal`, `I2C Bus`, `SPI Bus`, `JTAG Scanner`, `Multimeter`, `Logic Analyzer` ve `SUMP Mode` ayar döngüleri `loopOptions()` dönüşündeki `-1` (`Esc`) değerini yok sayıp menüyü yeniden açıyordu; artık `Esc` her alt menüden tek adımda çıkar.
   - **Dahili DRAM Tasarrufu:** `src/modules/wifi/deauther.cpp` içindeki `oui_list` tablosu `.dram0.bss` yerine Flash `.rodata` üzerine alındı.
 - **Özel Modül İskeleti ve Telemetri:** `src/modules/custom/` (`evo_diag.h`/`.cpp`), açılışta bellek özeti ve Seri CLI'da `evo_mem` komutu, `240x135` ekrana uygun minimal `BruceEvo` / `0.1` açılış ekranı.
@@ -86,6 +87,8 @@ PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) ve `esp-idf-size` ile 
 | **PIO Flash (8 MB)** | `4,743,859 B` (`%56.6`) | `4,661,755 B` (`%55.6`, **-82,104 B**) | `2,780,671 B` (`%33.1`, **-1,963,188 B**) |
 | **`firmware.bin` Boyutu** | `4,744,400 B` | `4,662,304 B` (**-82,096 B**) | `2,781,184 B` (`bruce1` yuvasında `1,478,656 B` boş) |
 | **Birleşik `.bin` (`0x0`)** | `4,809,936 B` | `4,727,840 B` (**-82,096 B**) | `2,846,720 B` (**-1,963,216 B**) |
+
+> Stok kolon, aynı kaynaktan alınan yerel referans derlemesidir. Resmi Bruce **1.17** release ikilisi `4,801,984 B`'dir; resmi sürümle ölçülen karşılaştırma için [docs/COMPARISON.md](docs/COMPARISON.md).
 
 ### 5. M5StickS3 Donanım Özeti ve Modül Pinleri
 
@@ -132,7 +135,7 @@ Bu firmware yalnızca yetkili olduğunuz ağlar, sistemler ve kendi test donanı
 
 **BruceEvolution** is a custom distribution of [BruceDevices/firmware](https://github.com/BruceDevices/firmware) built on top of **v1.17** for the **M5StickS3** (`ESP32-S3-PICO-1-N8R8`). It adds upstream `dev` stability cherry-picks, StickS3-specific hardware and crash fixes, safe internal DRAM optimizations, and runtime memory telemetry while keeping the **AGPL-3.0** license intact.
 
-Community catalog entries such as `Apead` (`Bruce 1.16.1-m5stack-sticks3`) are bit-for-bit mirrors of unmodified upstream `1.16.1` binaries. Building directly from upstream `v1.17` source avoids reverse-engineering stripped LTO binaries and gives full compile-time and modular control.
+The `Apead` catalog entry (`Bruce 1.16.1-m5stack-sticks3`) carries upstream **1.16.1** release notes and the official `Bruce-m5stack-sticks3.bin` filename; its binary is captcha-gated, so it was not byte-verified here. BruceEvolution builds directly from upstream **v1.17** source instead of patching a prebuilt 1.16.1 image, keeping the newest radio/protocol fixes, compile-time control, clean patch management and modular development.
 
 ### 2. BruceEvolution v0.1 Features and Fixes
 
@@ -148,6 +151,7 @@ The stock `[env:m5stack-sticks3]` target stays untouched as a fallback baseline.
   - **IR RX Pull-Up & Settle Guard (Issue #2730 / #2960):** Enabled `INPUT_PULLUP`, added a `350 ms` idle-HIGH settle check before arming ISR on `G42`, and called `irrecv.disableIRIn()` on exit in `src/modules/ir/ir_read.cpp`.
   - **LittleFS Full Boot-Deadlock Guard (Issue #2848 / #2298):** `checkLittleFsSize()` no longer blocks early boot indefinitely before `taskInputHandler` starts; Serial CLI stays accessible for recovery.
   - **2-Button Exit & Menu Stability:** Removed the erroneous `HAS_3_BUTTONS` alias under `HAS_2_BUTTONS`; fixed `hal_buttons_poll_2()` wake-tap bleed; made `wakeUpScreen()` non-blocking; converted 8 recursive menus to iterative loops; fixed exit traps, WDT busy loops, `InputHandler()` cross-task races, unguarded BLE init sites, `stopWebUi`/`tftLogger` UAF, `USB.~ESPUSB()` UB, and Wire Tools reserved GPIO safety.
+  - **BLE Stack & MAC Safety:** iBeacon advertises once instead of restarting every 20 ms; `setBleMac()` no longer overwrites the base MAC; the BLE API battery task no longer writes into freed GATT memory when a BLE menu tears down the shared stack; Ninebot's device list exits on `Esc`.
   - **Safe Internal DRAM Optimization:** Moved `getVendorFromMAC()`'s `oui_list` in `src/modules/wifi/deauther.cpp` to Flash `.rodata` (`static constexpr`).
 - **Custom Module Scaffold & Telemetry:** `src/modules/custom/` (`evo_diag.h`/`.cpp`), boot memory summary, `evo_mem` Serial CLI command, and compact `BruceEvo` `0.1` boot screen.
 
@@ -155,7 +159,7 @@ The stock `[env:m5stack-sticks3]` target stays untouched as a fallback baseline.
 
 | Environment (`pio run -e ...`) | Release Binary | Version | Scope |
 | :--- | :--- | :--- | :--- |
-| `m5stack-sticks3` | `Bruce-m5stack-sticks3.bin` | `dev` | Untouched stock Bruce v1.17 baseline |
+| `m5stack-sticks3` | `Bruce-m5stack-sticks3.bin` | `dev` | Reference stock Bruce v1.17 profile (not released) |
 | `m5stack-sticks3-evolution` | `BruceEvolution-v0.1-m5stack-sticks3.bin` (`Bruce-m5stack-sticks3-evolution.bin`) | `0.1` | **Full-featured** (WiFi, NimBLE, CC1101, nRF24, IR, Spectrum, WebUI, BadUSB, ESP-NOW, GPS, `ESP32-PsRamFS`, `mquickjs`, ES8311 Speaker+Mic, NFC/RFID, WireGuard, LibSSH) + all Evolution patches |
 | `m5stack-sticks3-evolution-lite` | `BruceEvolution-v0.1-m5stack-sticks3-lite.bin` (`Bruce-m5stack-sticks3-evolution-lite.bin`) | `0.1` | **Ultra-lean (`LITE_VERSION=1`)**: `[env_light]` deps + `M5Unified` + Mic/FFT + CC1101 + nRF24 + BLE + WiFi + WebUI (fits M5Launcher `bruce1` slot) |
 
@@ -170,6 +174,8 @@ Measured with PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) and `esp
 | **PIO Flash (8 MB)** | `4,743,859 B` (`56.6%`) | `4,661,755 B` (`55.6%`, **-82,104 B**) | `2,780,671 B` (`33.1%`, **-1,963,188 B**) |
 | **`firmware.bin` Size** | `4,744,400 B` | `4,662,304 B` (**-82,096 B**) | `2,781,184 B` (`1,478,656 B` spare in `bruce1` slot) |
 | **Merged `.bin` (`0x0`)** | `4,809,936 B` | `4,727,840 B` (**-82,096 B**) | `2,846,720 B` (**-1,963,216 B**) |
+
+> The stock column is a local reference build from the same source. The official Bruce **1.17** release binary is `4,801,984 B`; see [docs/COMPARISON.md](docs/COMPARISON.md) for the measured comparison against the official release.
 
 ### 5. M5StickS3 Wiring Summary
 
