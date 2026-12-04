@@ -1,11 +1,11 @@
-# Launcher Kataloğuna Ekleme (`catalog.html`)
+﻿# Launcher Kataloğuna Ekleme (`catalog.html`)
 
 Bu belge, BruceEvolution'ın **M5Launcher** cihaz içi kataloğunda (`https://bmorcelli.github.io/Launcher/catalog.html`) listelenmesi için gereken her adımı anlatır. Katalog, M5Burner/LauncherHub altyapısı üzerinden çalışır; GitHub'a dosya eklemek yetmez.
 
 ### English summary
 
 - The Launcher catalog reads `https://api.launcherhub.net/giveMeTheList`; entries use the M5Burner `firmwareId`/`versionId` and a `merged` install type.
-- Prepare a 320×320 PNG cover (<200 KB), the `0.1` merged binary and a one-line description; upload through the LauncherHub/M5Burner submission flow.
+- Prepare a 320×320 PNG cover (<200 KB), the `0.2` merged binary and a one-line description; upload through the LauncherHub/M5Burner submission flow.
 - Do not publish a new version by editing the catalog JSON; create a version in LauncherHub and let the catalog pick it up.
 - The full Turkish walkthrough, API fields, contacts and update procedure follow below.
 
@@ -62,15 +62,15 @@ Yani listelenmek için **LauncherHub veritabanında bir kayıt** açılması ve 
 
 | Alan | Değer |
 | :--- | :--- |
-| **Name** | `BruceEvolution v0.1 (M5StickS3)` |
+| **Name** | `BruceEvolution v0.2 (M5StickS3)` |
 | **Category / Device** | `sticks3` |
 | **ESP** | `s3` |
 | **Author** | `MrSpy00` |
 | **GitHub** | `https://github.com/MrSpy00/BruceEvolution` |
 | **Description** | Bruce 1.17 tabanlı, kaynak koddan derlenen StickS3 firmware'i. Menü kilitlenmeleri, BLE API çökmesi ve pin hataları giderildi. Tam (`4.7 MB`) ve M5Launcher uyumlu lite (`2.7 MB`) profiller. |
 | **Cover** | 320×320 PNG (aşağıdaki bölüme bakın) |
-| **Version** | `0.1` |
-| **File** | `BruceEvolution-v0.1-m5stack-sticks3.bin` (release asset) |
+| **Version** | `0.2` |
+| **File** | `BruceEvolution-m5stack-sticks3.bin` (release asset) |
 | **Install format** | `merged` |
 
 4. Kayıt onaydan geçtikten sonra `giveMeTheList` yanıtında görünür ve Launcher uygulamasında aramada çıkar. Yayın gecikmesi tipik olarak saatler mertebesindedir; CDN'e yükleme anında olur.
@@ -96,7 +96,7 @@ API dokümantasyonu: <https://api.launcherhub.net/> — kayıt uç noktası ve k
 
 Katalog kaydı için en doğrudan yol **bmorcelli'ye Discord üzerinden yazmak**. Kısa bir mesaj yeterli:
 
-> Selam, M5StickS3 için kaynak koddan derlenen bir Bruce dağıtımı yaptım: `MrSpy00/BruceEvolution` (AGPL-3.0, upstream atfı `NOTICE.md` içinde). v0.1 birleşik `.bin` release'te hazır ve `merged` formatında. Launcher kataloğuna `sticks3` kategorisinde eklemek istiyorum; `giveMeTheList` kaydı için ne yapmam gerekiyor?
+> Selam, M5StickS3 için kaynak koddan derlenen bir Bruce dağıtımı yaptım: `MrSpy00/BruceEvolution` (AGPL-3.0, upstream atfı `NOTICE.md` içinde). v0.2 birleşik `.bin` release'te hazır ve `merged` formatında. Launcher kataloğuna `sticks3` kategorisinde eklemek istiyorum; `giveMeTheList` kaydı için ne yapmam gerekiyor?
 
 ---
 
@@ -119,19 +119,25 @@ Aseprite ile hazırlıyorsan: 320×320 canvas, `File > Export > Export As > PNG`
 - [ ] `versions[0].install.format` = `merged`.
 - [ ] `file` URL'i indirilebilir ve SHA-256'sı `SHA256SUMS.txt` ile eşleşiyor.
 - [ ] Launcher uygulamasında `sticks3` kategorisinde aramada çıkıyor ve kurulum tamamlanıyor.
-- [ ] Kurulum sonrası cihaz `BruceEvo-0.1` sürümüyle açılıyor.
+- [ ] Kurulum sonrası cihaz `BruceEvo-0.2` sürümüyle açılıyor.
 
 ---
 
 ## 6. Sürüm güncellemesi
 
-Yeni sürüm çıkardığında **yeni kayıt açma**; mevcut kaydın `versions` dizisine ekle:
+Dosya adları **sürüm içermez** (`BruceEvolution-m5stack-sticks3.bin`), bu yüzden katalogdaki `file` alanını hiç değiştirmen gerekmez — yeni bir GitHub release yayınlamak yeterli:
+
+```
+https://github.com/MrSpy00/BruceEvolution/releases/latest/download/BruceEvolution-m5stack-sticks3.bin
+```
+
+Yalnızca `version` alanını güncelle:
 
 ```json
 {
   "version": "0.2",
-  "published_at": "2026-12-XX",
-  "file": "https://…/BruceEvolution-v0.2-m5stack-sticks3.bin",
+  "published_at": "2026-12-04",
+  "file": "https://github.com/MrSpy00/BruceEvolution/releases/latest/download/BruceEvolution-m5stack-sticks3.bin",
   "install": { "format": "merged" }
 }
 ```

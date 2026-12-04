@@ -1,6 +1,6 @@
-# BruceEvolution v0.1 — Karşılaştırma / Comparison
+﻿# BruceEvolution v0.2 — Karşılaştırma / Comparison
 
-Bu belge, **BruceEvolution v0.1** ile **resmi Bruce 1.17** ve M5Launcher'daki **Apead `Bruce 1.16.1-m5stack-sticks3`** kaydını; boyut, bellek, açılış süresi, menü gecikmesi ve kararlılık açısından karşılaştırır. Tüm sayılar aynı M5StickS3 (`ESP32-S3-PICO-1-N8R8`, 8 MB flash + 8 MB OPI PSRAM) üzerinde, aynı USB seri portu (COM10, 115200 baud) ve aynı ölçüm betiğiyle alınmıştır.
+Bu belge, **BruceEvolution v0.2** ile **resmi Bruce 1.17** ve M5Launcher'daki **Apead `Bruce 1.16.1-m5stack-sticks3`** kaydını; boyut, bellek, açılış süresi, menü gecikmesi ve kararlılık açısından karşılaştırır. Tüm sayılar aynı M5StickS3 (`ESP32-S3-PICO-1-N8R8`, 8 MB flash + 8 MB OPI PSRAM) üzerinde, aynı USB seri portu (COM10, 115200 baud) ve aynı ölçüm betiğiyle alınmıştır.
 
 > **Özet:** BruceEvolution'un ham hız farkı küçüktür (daha fazla boş heap, biraz daha hızlı açılış, daha küçük imaj); asıl kazanç **24 kök neden düzeltmesi**, **48/48 menü taraması** ve **boş coredump** ile ölçülen kararlılıktır. Lite imaj, 1.17'ye göre %40,7 daha küçüktür.
 
@@ -18,15 +18,15 @@ Bu belge, **BruceEvolution v0.1** ile **resmi Bruce 1.17** ve M5Launcher'daki **
 | Kararlılık | 48 menü yolunu açıp `Esc` ×3, ardından `info`; coredump bölgesi `0x7F0000..0x80FFFF` okunarak panic sayısı |
 
 Resmi Bruce 1.17 imajı: `Bruce-m5stack-sticks3.bin`, 4,801,984 B, SHA-256 `1db2bc0a0bf71fdba052879bab506ecdc945c5acad0bc3b5bbe534164d5434fa` (GitHub `1.17` release).
-BruceEvolution imajları: `v0.1` release asset'leri (SHA-256 `SHA256SUMS.txt` içinde).
+BruceEvolution imajları: `v0.2` release asset'leri (SHA-256 `SHA256SUMS.txt` içinde).
 
 ---
 
 ## 2. Ölçülen Sonuçlar
 
-| Metrik | BruceEvolution full `0.1` | Resmi Bruce `1.17` | Fark (full vs 1.17) | BruceEvolution lite `0.1` | Resmi Bruce `1.16.1` (Apead tabanı) |
+| Metrik | BruceEvolution full `0.2` | Resmi Bruce `1.17` | Fark (full vs 1.17) | BruceEvolution lite `0.2` | Resmi Bruce `1.16.1` (Apead tabanı) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Birleşik `.bin` | **4,727,840 B** | 4,801,984 B | **−74,144 B (−1,54 %)** | **2,846,720 B** | 4,379,856 B |
+| Birleşik `.bin` | **4,751,120 B** | 4,801,984 B | **−50,864 B (-1,06 %)** | **2,846,720 B** | 4,379,856 B |
 | Statik RAM (`.data+.bss`) | **130,700 B** | — (release ölçümü yok) | — | **114,700 B** | — |
 | Toplam heap | **269,595 B** | 268,531 B | **+1,064 B (+0,40 %)** | — | — |
 | Boş heap (boot) | **137,403 B** | 136,519 B | **+884 B (+0,65 %)** | — | — |
@@ -59,7 +59,7 @@ BruceEvolution imajları: `v0.1` release asset'leri (SHA-256 `SHA256SUMS.txt` i�
 
 ### 3.3 Sürüm ve özellik seviyesi
 
-| | BruceEvolution `0.1` | Resmi Bruce `1.17` | Apead `1.16.1` |
+| | BruceEvolution `0.2` | Resmi Bruce `1.17` | Apead `1.16.1` |
 | :--- | :--- | :--- | :--- |
 | Taban | 1.17 + 24 düzeltme | 1.17 | 1.16.1 |
 | Hedef | M5StickS3 (full + lite) | Tüm Bruce kartları | M5StickS3 |
@@ -80,7 +80,7 @@ BruceEvolution imajları: `v0.1` release asset'leri (SHA-256 `SHA256SUMS.txt` i�
 
 # English
 
-This document compares **BruceEvolution v0.1** with **official Bruce 1.17** and the M5Launcher **Apead `Bruce 1.16.1-m5stack-sticks3`** entry on size, memory, boot time, menu latency and stability. All numbers were measured on the same M5StickS3 (`ESP32-S3-PICO-1-N8R8`, 8 MB flash + 8 MB OPI PSRAM), the same USB serial port (COM10, 115200 baud) and the same harness.
+This document compares **BruceEvolution v0.2** with **official Bruce 1.17** and the M5Launcher **Apead `Bruce 1.16.1-m5stack-sticks3`** entry on size, memory, boot time, menu latency and stability. All numbers were measured on the same M5StickS3 (`ESP32-S3-PICO-1-N8R8`, 8 MB flash + 8 MB OPI PSRAM), the same USB serial port (COM10, 115200 baud) and the same harness.
 
 > **Summary:** the raw speed gain is small (more free heap, slightly faster boot, smaller image); the real gain is **24 root-cause fixes**, a **48/48 menu sweep** and an **empty coredump**. The lite image is **40.7% smaller** than 1.17.
 
@@ -96,13 +96,13 @@ This document compares **BruceEvolution v0.1** with **official Bruce 1.17** and 
 | Stability | open 48 menu paths, `Esc` ×3, then `info`; read the `0x7F0000..0x80FFFF` coredump region |
 
 Official Bruce 1.17: `Bruce-m5stack-sticks3.bin`, 4,801,984 B, SHA-256 `1db2bc0a0bf71fdba052879bab506ecdc945c5acad0bc3b5bbe534164d5434fa` (GitHub `1.17` release).
-BruceEvolution images: `v0.1` release assets (SHA-256 in `SHA256SUMS.txt`).
+BruceEvolution images: `v0.2` release assets (SHA-256 in `SHA256SUMS.txt`).
 
 ## Measured results
 
-| Metric | BruceEvolution full `0.1` | Official Bruce `1.17` | Delta (full vs 1.17) | BruceEvolution lite `0.1` | Official Bruce `1.16.1` (Apead base) |
+| Metric | BruceEvolution full `0.2` | Official Bruce `1.17` | Delta (full vs 1.17) | BruceEvolution lite `0.2` | Official Bruce `1.16.1` (Apead base) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Merged `.bin` | **4,727,840 B** | 4,801,984 B | **−74,144 B (−1.54%)** | **2,846,720 B** | 4,379,856 B |
+| Merged `.bin` | **4,751,120 B** | 4,801,984 B | **−50,864 B (-1,06 %)** | **2,846,720 B** | 4,379,856 B |
 | Static RAM (`.data+.bss`) | **130,700 B** | not measured from release | — | **114,700 B** | — |
 | Total heap | **269,595 B** | 268,531 B | **+1,064 B (+0.40%)** | — | — |
 | Free heap (boot) | **137,403 B** | 136,519 B | **+884 B (+0.65%)** | — | — |

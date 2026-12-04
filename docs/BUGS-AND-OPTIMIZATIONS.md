@@ -1,6 +1,6 @@
-# BruceEvolution v0.1 Hata Düzeltmeleri ve Optimizasyon Kaydı
+﻿# BruceEvolution v0.2 Hata Düzeltmeleri ve Optimizasyon Kaydı
 
-Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.1** sürümüne geçerken M5StickS3 (`ESP32-S3-PICO-1-N8R8`) üzerinde tespit edilen ve kök nedenleriyle çözülen tüm donanım, bellek, kilitlenme ve kullanıcı arayüzü hatalarını kayıt altına alır.
+Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.2** sürümüne geçerken M5StickS3 (`ESP32-S3-PICO-1-N8R8`) üzerinde tespit edilen ve kök nedenleriyle çözülen tüm donanım, bellek, kilitlenme ve kullanıcı arayüzü hatalarını kayıt altına alır.
 
 ### English summary
 
@@ -140,7 +140,7 @@ Bruce v1.17 etiketinin ilerisinde bulunan ve StickS3 kararlılığını doğruda
     - `nrf_info()` yalnızca `check(AnyKeyPress)` bekliyordu. `while (!check(AnyKeyPress) && !check(EscPress))` yapıldı; sonrasında iki `check()` ile basış tüketiliyor.
 
 20. **About Ekranında BruceEvolution Kimliği (`src/core/utils.cpp`):**
-    - `showDeviceInfo()` artık `BRUCE_EVOLUTION` tanımlıyken `BruceEvolution: v0.1` + `Based on Bruce: 1.17` satırlarını yazıyor; stok Bruce derlemesinde eski `Bruce Version:` satırı korunuyor.
+    - `showDeviceInfo()` artık `BRUCE_EVOLUTION` tanımlıyken `BruceEvolution: v0.2` + `Based on Bruce: 1.17` satırlarını yazıyor; stok Bruce derlemesinde eski `Bruce Version:` satırı korunuyor.
 
 21. **iBeacon Açıldığında Cihazın Çökmesi (`src/modules/ble/ble_spam.cpp`):**
     - *Kök neden:* `ibeacon()` döngüsü her 20 ms'de bir `pAdvertising->start()` çağırıyordu. NimBLE host görevi bu hızda start/stop yığını kaldıramadı ve `nimble_host` görevinde stack overflow verdi (coredump ile doğrulandı). Ayrıca BT interface MAC'i `BLEDevice::init()` çağrılmadan **önce** yazılıyordu; yarı yapılandırılmış denetleyici ilk reklamda çöküyordu.
@@ -163,7 +163,7 @@ Bruce v1.17 etiketinin ilerisinde bulunan ve StickS3 kararlılığını doğruda
     - *Çözüm:* `if (loopOptions(deviceSelection) < 0 || returnToMenu) return;` — `Esc` artık Ninebot'tan çıkıp Bluetooth menüsüne dönüyor.
     - *Doğrulama:* Ninebot aç → `Esc` → `Actual Menu: Bluetooth` → `Esc` → `Main Menu`.
 
-### 3.1 Bütünsel Menü/Çökme Taraması (v0.1 final)
+### 3.1 Bütünsel Menü/Çökme Taraması (v0.2 final)
 
 Cihaz üzerinde 48 menü yolu açılıp her birinde `Esc` ×3 sonrası `info` ile canlılık doğrulandı:
 
@@ -176,9 +176,9 @@ Sweep sonrası coredump bölgesi (`0x7F0000`, 64 KB) tamamen boş — hiçbir pa
 
 ---
 
-## 4. Doğrulanmış v0.1 Derleme Metrikleri ve SHA-256 Özetleri
+## 4. Doğrulanmış v0.2 Derleme Metrikleri ve SHA-256 Özetleri
 
-PlatformIO ve `esp-idf-size` çıktılarıyla doğrulanan final `v0.1` derleme sonuçları (tüm hedefler `-t build-firmware` ile hatasız üretilmiştir):
+PlatformIO ve `esp-idf-size` çıktılarıyla doğrulanan final `v0.2` derleme sonuçları (tüm hedefler `-t build-firmware` ile hatasız üretilmiştir):
 
 | Hedef Ortam | Birleşik `.bin` Boyutu | `firmware.bin` | PIO Flash (8 MB) | PIO RAM (`.data+.bss`) | DIRAM Kullanılan / Boş (341,760 B) | SHA-256 (`Bruce-<env>.bin`) |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
@@ -187,7 +187,7 @@ PlatformIO ve `esp-idf-size` çıktılarıyla doğrulanan final `v0.1` derleme s
 | **`m5stack-sticks3-evolution-lite` (`0.1`)** | `2,846,720 B` | `2,781,184 B` | `2,780,671 B` (`%33.1`) | `114,700 B` (`%35.0`) | — | `4d9a06d88e4ca413e3a3e53625fd4098177f61fcbb78284ef87502ddc75f3ec2` |
 
 - `m5stack-sticks3-evolution-lite`, M5Launcher `bruce1` (`4,325,376 B`) yuvasında `1,478,656 B` boş alan bırakır.
-- İkili dosya içi sürüm doğrulaması: `m5stack-sticks3-evolution` ve `m5stack-sticks3-evolution-lite` için `0.1` (`BruceEvo-0.1`).
+- İkili dosya içi sürüm doğrulaması: `m5stack-sticks3-evolution` ve `m5stack-sticks3-evolution-lite` için `0.1` (`BruceEvo-0.2`).
 
 ---
 

@@ -1,4 +1,4 @@
-# NOTICE — upstream attribution
+﻿# NOTICE — upstream attribution
 
 BruceEvolution is an **independent project** by **MrSpy00 / aegisSoft**
 (<https://github.com/MrSpy00/BruceEvolution>). It is not a GitHub fork and

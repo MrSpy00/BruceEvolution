@@ -1,4 +1,4 @@
-# M5StickS3 Donanım Haritası ve Modül Bağlantı Rehberi
+﻿# M5StickS3 Donanım Haritası ve Modül Bağlantı Rehberi
 
 Bu rehber, **M5StickS3** (`ESP32-S3-PICO-1-N8R8`) kartı üzerinde **BruceEvolution** çalıştırırken bilmen gereken tüm pinleri, harici RF/NFC/GPS bağlantılarını ve kartı yakmamak için dikkat etmen gereken donanım sınırlarını özetler.
 
@@ -136,13 +136,13 @@ Menü doğrulama: `GPS > Config > Baudrate` (genelde `9600` veya `115200`).
 
 1. **5V Geri Besleme Yasağı (`EXT_5V`):** Yazılım IR veya harici modül için `EXT_5V_EN` (`M5.Power.setExtOutput(true)`) açtığında, Grove ve Hat2 `EXT_5V` hattına cihaz dışarıdan 5V basar. Bu sırada aynı pine harici bir 5V adaptör/powerbank bağlama; PMIC ve USB güç yolu zarar görebilir.
 2. **Bataryada Hoparlör Sesi (`< %75`):** 250 mAh LiPo pilden beslenirken `AW8737` 1W hoparlörü `%80–100` seste uzun süre sürmek voltaj çökmesine (brownout reboot) yol açabilir. Pil kullanımında sesi `<= %70` tut.
-3. **IR Okuma Mesafesi (`>= 30 cm`) ve Hoparlör Çakışması:** Dahili IR alıcı (`G42`) çok hassastır. Kumandayı sensörün dibine sokarsan alıcı doyar ve bozuk sinyal okur; en az 30–50 cm mesafeden tut. Ayrıca IR okurken hoparlör açıksa PWM/I2S gürültüsü parazit yapabilir. BruceEvolution v0.1'de `G42` açılış gürültüsü yazılımsal settle koruması ile giderilmiştir.
+3. **IR Okuma Mesafesi (`>= 30 cm`) ve Hoparlör Çakışması:** Dahili IR alıcı (`G42`) çok hassastır. Kumandayı sensörün dibine sokarsan alıcı doyar ve bozuk sinyal okur; en az 30–50 cm mesafeden tut. Ayrıca IR okurken hoparlör açıksa PWM/I2S gürültüsü parazit yapabilir. BruceEvolution v0.2'de `G42` açılış gürültüsü yazılımsal settle koruması ile giderilmiştir.
 4. **Rezerve Pinlere Dokunma (Wire Tools):** `Wire Tools` (JTAG Scanner, Multimeter/Continuity, Logic/GPIO) kullanırken aşağıdaki pinleri kesinlikle çıkış olarak sürme veya kısa devre testine sokma:
    - `G26..G37`: Dahili Flash ve Octal PSRAM (dokunulduğu an anlık kilitlenme/reset)
    - `G19..G20`: USB-C OTG (`D-` / `D+`)
    - `G38..G41`, `G45`: Dahili LCD ekran hatları
    - `G47..G48`: Dahili `sys_i2c` (PMIC, ses codec, IMU)
-   BruceEvolution v0.1'de bu pinler Wire Tools seçim listelerinden çıkarılmıştır.
+   BruceEvolution v0.2'de bu pinler Wire Tools seçim listelerinden çıkarılmıştır.
 5. **OneWire / iButton Pin Uyarısı:** Varsayılan iButton pinini `G0` bırakma (`G0` boot/PMIC hattıdır). Kullanacaksan `G9` veya `G10` gibi serbest bir pine ata.
 
 ---
@@ -168,7 +168,7 @@ Pinleri yeniden derlemeye gerek kalmadan cihazın üzerinden değiştirebilirsin
 | `Mic Pins` | `Type` (PDM / I2S MSB / I2S Philips), `CLK/BCLK`, `WS`, `DATA` | `Save Config` |
 | `LoRa Pins`, `ST25R3916 Pins`, `W5500 Pins` | Modülün SPI hatları | `Save Config` |
 
-### Davranış Kuralları (v0.1)
+### Davranış Kuralları (v0.2)
 1. **`Esc` pini değiştirmez.** Bir pin satırındayken `Esc` seni ayar menüsüne döndürür; ayar menüsündeyken `Esc` hiçbir şey kaydetmeden çıkar.
 2. **`Save Config` seçilmeden hiçbir değişiklik diske yazılmaz.** Menüden `Main Menu` ile çıkmak da kaydetmez.
 3. **Kaydettikten sonra modülü yeniden başlat.** SPI/I2C hatları açılışta kurulur; pin değişikliğinin etkili olması için `Config > Power > Restart` veya cihazı kapat-aç.
@@ -196,8 +196,8 @@ Pinleri değiştirdikten sonra `wire spi flashid` çalıştırmak, SPI hattını
 | :--- | :--- | :--- |
 | **`CC1101 not found` / flat `-55 dBm` RSSI** | Gevşek kablo, yanlış `CS/GDO0`, SPI hattında parazit | `CSN=G2`, `GDO0=G3`, `SCK=G5`, `MISO=G4`, `MOSI=G6` kontrol et; diğer modülleri söküp tek başına dene |
 | **`NRF24 not found` veya TX'te cihaz kapanıyor** | Beslemede kapasitör yok veya `CSN` yanlışlıkla `G7`ye takılı | `VCC–GND` arasına `10–47 µF` kapasitör ekle; `CSN=G8`, `CE=G1` bağla |
-| **IR okumada açar açmaz yüzlerce sahte sinyal** | Kumanda çok yakın veya eski firmware `G42` transient hatası | BruceEvolution v0.1 kullan; kumandayı `30–50 cm` uzaktan tut |
-| **IR gönderiyor ama cihazlar tepki vermiyor** | `EXT_5V` kapalı veya dahili LED yerine harici pin seçili | `IR > Config > Ir TX Pin = Default (46)` doğrula; v0.1'de `ARDUINO_M5STICK_S3` ile 5V IR boost aktiftir |
+| **IR okumada açar açmaz yüzlerce sahte sinyal** | Kumanda çok yakın veya eski firmware `G42` transient hatası | BruceEvolution v0.2 kullan; kumandayı `30–50 cm` uzaktan tut |
+| **IR gönderiyor ama cihazlar tepki vermiyor** | `EXT_5V` kapalı veya dahili LED yerine harici pin seçili | `IR > Config > Ir TX Pin = Default (46)` doğrula; v0.2'de `ARDUINO_M5STICK_S3` ile 5V IR boost aktiftir |
 | **SD Kart görünmüyor / ara sıra düşüyor** | `CS` çakışması veya diğer SPI modülü MISO'yu tutuyor | SD `CS=G7` doğrula; `FAT32` biçimlendir; SPI kablolarını kısalt |
-| **Cihaz `LittleFS full` sonrası açılışta kilitli** | Eski firmware'de `displayError` sonsuz döngüsü | BruceEvolution v0.1'de açılışta USB Seri (`COM` portu) aktiftir; `storage remove` veya `factory_reset` ile kurtar |
-| **Pil yüzdesi yanlış / şarj vızıltısı** | USB takılıyken `EXT_5V` bobin sesi | BruceEvolution v0.1 şarj olurken `EXT_5V` boost'u otomatik kapatır |
+| **Cihaz `LittleFS full` sonrası açılışta kilitli** | Eski firmware'de `displayError` sonsuz döngüsü | BruceEvolution v0.2'de açılışta USB Seri (`COM` portu) aktiftir; `storage remove` veya `factory_reset` ile kurtar |
+| **Pil yüzdesi yanlış / şarj vızıltısı** | USB takılıyken `EXT_5V` bobin sesi | BruceEvolution v0.2 şarj olurken `EXT_5V` boost'u otomatik kapatır |

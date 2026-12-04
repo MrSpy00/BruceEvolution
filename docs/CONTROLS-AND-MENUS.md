@@ -1,6 +1,6 @@
-# M5StickS3 Kontrol ve Menü Kullanım Rehberi
+﻿# M5StickS3 Kontrol ve Menü Kullanım Rehberi
 
-M5StickS3'te dokunmatik ekran veya döner kodlayıcı (encoder) yoktur. Tüm arayüz iki fiziksel tuşla yönetilir: ön yüzdeki **`SEL` (`G11`)** ve yan kenardaki **`DW` (`G12`)**. Bu rehber, BruceEvolution v0.1 ile tüm menüleri ve kısayolları takılmadan kullanman için hazırlandı.
+M5StickS3'te dokunmatik ekran veya döner kodlayıcı (encoder) yoktur. Tüm arayüz iki fiziksel tuşla yönetilir: ön yüzdeki **`SEL` (`G11`)** ve yan kenardaki **`DW` (`G12`)**. Bu rehber, BruceEvolution v0.2 ile tüm menüleri ve kısayolları takılmadan kullanman için hazırlandı.
 
 ### English summary
 
@@ -28,10 +28,10 @@ M5StickS3'te dokunmatik ekran veya döner kodlayıcı (encoder) yoktur. Tüm ara
 - **Parlaklık / Ses Kaydırıcıları:** `SEL` kısa basış değeri artırır, `DW` kısa basış azaltır. `SEL` uzun/çift tık kaydedip çıkar. `DW` uzun/çift tık (`Esc`) değişikliği **kaydetmeden** çıkar ve önceki parlaklığa döner.
 - **Pin Ayar Menüleri (`Config > System Config > Advanced > Set Device pins`):** Bir pin satırı seçtiğinde açılan numara listesinde `Esc` **pini değiştirmez**, ayar menüsüne döner. Ayar menüsündeki `Esc` ise hiçbir şey kaydetmeden çıkar. Kaydetmek için `Save Config` satırını seç.
 - **Saat / NTP (`Config > System Config > Clock`):** `Esc` NTP taraması başlatmaz. `Set Time Manually` seçildiğinde saat, dakika ve AM/PM adımlarının her biri `Esc` ile iptal edilebilir.
-- **Uzun Süren Taramalar (BLE Spam, Packet Sniffer, GPS, LoRa):** BruceEvolution v0.1'de tüm döngüler 20 ms içinde `Esc` kontrolü yapacak şekilde düzeltildi. Çıkmak için `DW` tuşuna uzun bas (`~600 ms`) veya hızlıca çift tıkla.
-- **Derin Uyku (Deep Sleep) Uyanışı:** Deep Sleep'ten cihazı uyandırmak için **`SEL` (`G11`)** tuşuna bas. (Stock sürümdeki yanlış `G39` uyandırma kilidi v0.1'de düzeltildi.)
+- **Uzun Süren Taramalar (BLE Spam, Packet Sniffer, GPS, LoRa):** BruceEvolution v0.2'de tüm döngüler 20 ms içinde `Esc` kontrolü yapacak şekilde düzeltildi. Çıkmak için `DW` tuşuna uzun bas (`~600 ms`) veya hızlıca çift tıkla.
+- **Derin Uyku (Deep Sleep) Uyanışı:** Deep Sleep'ten cihazı uyandırmak için **`SEL` (`G11`)** tuşuna bas. (Stock sürümdeki yanlış `G39` uyandırma kilidi v0.2'de düzeltildi.)
 
-> **v0.1 menü sözleşmesi:** Her menü ve alt menü `Esc` ile tek adımda kapanır. Hiçbir menü `Esc` sonrası kendini yeniden açmaz, hiçbir ayar `Esc` sonrası istemeden uygulanmaz. `FM`, `TV-B-Gone`, `Wifi Atks`, `Scan Hosts`, `NetCut`, `MouseJack`, `IR Read` ve `Wire Tools` dahil tüm eylem menüleri bu sözleşmeye uyar.
+> **v0.2 menü sözleşmesi:** Her menü ve alt menü `Esc` ile tek adımda kapanır. Hiçbir menü `Esc` sonrası kendini yeniden açmaz, hiçbir ayar `Esc` sonrası istemeden uygulanmaz. `FM`, `TV-B-Gone`, `Wifi Atks`, `Scan Hosts`, `NetCut`, `MouseJack`, `IR Read` ve `Wire Tools` dahil tüm eylem menüleri bu sözleşmeye uyar.
 
 ---
 
@@ -81,7 +81,7 @@ BLE API, cihazı NimBLE üzerinden programlanabilir bir hedefe dönüştürür. 
 - **Spectrum:** 2.400–2.479 GHz arası 80 kanallı canlı spektrum ve şelale.
 - **MouseJack:** Zafiyetli Logitech/Microsoft kablosuz dongle taraması ve havadan HID tuş enjeksiyonu.
 - **NRF Jammer:** BLE, Wi-Fi, Bluetooth veya tüm 2.4 GHz kanallarında kanal süpürme.
-- **Config pins:** `CSN=G8`, `CE=G1` ayarlıdır. (`Config` içindeki preset seçimi v0.1'de artık CC1101 pinlerini bozmaz.)
+- **Config pins:** `CSN=G8`, `CE=G1` ayarlıdır. (`Config` içindeki preset seçimi v0.2'de artık CC1101 pinlerini bozmaz.)
 
 ### IR (Kızılötesi: Dahili TX=G46 / RX=G42)
 - **TV-B-Gone:** EU ve NA veritabanlarıyla yakındaki TV/projektörleri tek tuşla kapatır.
@@ -119,7 +119,7 @@ BLE API, cihazı NimBLE üzerinden programlanabilir bir hedefe dönüştürür. 
 
 ## 3. Dikkat Edilmesi Gereken Ayar Tuzakları
 
-1. **Parlaklık ve Dim Time:** v0.1'de parlaklık menüsü `%5` altına inmez (ekranı kör etme riski kalktı). `Dim Time` dolduğunda ekran arka ışığı gerçekten tamamen kapanır; uyandırmak için herhangi bir tuşa bir kez bas.
+1. **Parlaklık ve Dim Time:** v0.2'de parlaklık menüsü `%5` altına inmez (ekranı kör etme riski kalktı). `Dim Time` dolduğunda ekran arka ışığı gerçekten tamamen kapanır; uyandırmak için herhangi bir tuşa bir kez bas.
 2. **LittleFS Alan Yönetimi:** Dahili LittleFS bölümü `3 MB`tır. Büyük ses kayıtları, `.pcap` dosyaları veya tema paketlerini SD karta al; LittleFS %95 dolduğunda WebUI veya dosya yöneticisinden temizlik yap.
 3. **WebUI ve Radyo Çakışması:** WebUI açıkken Wi-Fi modüllerinden birini (örneğin Sniffer veya Evil Portal) başlatırsan WebUI otomatik durur ve RAM serbest bırakılır.
 4. **Ağ/BLE/RF Değişikliği Sonrası:** `RF Module` veya `RFID Module` değiştirdikten sonra menü başlığında parantez içinde seçili modülün adını (`(CC1101)`, `(PN532-I2C)` vb.) görerek doğrula.
@@ -131,7 +131,7 @@ BLE API, cihazı NimBLE üzerinden programlanabilir bir hedefe dönüştürür. 
 StickS3'ü USB-C ile bilgisayara bağlayıp herhangi bir seri terminalden (`115200 8N1`) aşağıdaki komutları doğrudan çalıştırabilirsin:
 
 ### Sistem ve Bellek Teşhisi
-- `info` (veya `!`, `device_info`): Sürüm (`Bruce v0.1`), SDK sürümü, MAC adresi, Wi-Fi IP ve cihaz adını gösterir.
+- `info` (veya `!`, `device_info`): Sürüm (`Bruce v0.2`), SDK sürümü, MAC adresi, Wi-Fi IP ve cihaz adını gösterir.
 - `evo_mem`: BruceEvolution özel komutu. Anlık `FreeHeap`, `MaxAlloc`, `DMAFree`, `DMABlk` ve `FreePSRAM` değerlerini tek satırda basar.
 - `evo_ble_scan [saniye]`: Ekransız BLE taraması. Her cihaz için çözümlenen etiket, MAC, adres tipi ve RSSI basar; isimsiz ilk birkaç cihaz için GATT `Device Name` / `Model` okumasını da raporlar.
 - `evo_ble_death sweep|drop|flood|mass [saniye]`: BLE Death Attack'ı ekransız çalıştırır. `sweep` nRF24 gerektirir; diğerleri taze bir tarama yapıp hedef seçer ve `attempts / connected / drops / refused` sayaçlarını basar. Çıktı yalnızca ölçülen sonucu yazar (`effect observed` / `no measurable effect`).
