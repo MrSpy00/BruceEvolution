@@ -78,5 +78,6 @@ CONTACT.md
 
 # Release staging (binaries are published as GitHub release assets)
 /release/
+/SHA256SUMS.txt
 t.py
 live.html
