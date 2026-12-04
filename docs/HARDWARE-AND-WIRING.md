@@ -7,7 +7,8 @@ Bu rehber, **M5StickS3** (`ESP32-S3-PICO-1-N8R8`) kartı üzerinde **BruceEvolut
 - Shared SPI bus: `SCK=G5`, `MISO=G4`, `MOSI=G6`; CS pins: SD `G7`, CC1101 `G2`, nRF24 `G8` (`CE=G1`), PN532 `G43`.
 - Grove I2C: `SDA=G9`, `SCL=G10`; internal `sys_i2c`: `SDA=G47`, `SCL=G48` (PMIC, ES8311, BMI270).
 - IR: TX `G46`, RX `G42`. Buttons: `SEL=G11`, `DW=G12`. USB: `D-=G19`, `D+=G20`.
-- Never drive `G26..G37` (flash/PSRAM) or the display/USB pins; power external modules from the correct rail and add a 10–47 µF capacitor across nRF24 VCC/GND.
+- Never drive `G26..G37` (flash/PSRAM) or the display/USB pins; power external modules from the correct rail and add a 10-47 µF capacitor across nRF24 VCC/GND.
+- **nRF24L01+ wiring (Hat2 pin numbers):** `GND`→1, `VCC`(3V3)→13, `SCK`→2, `MISO`→4, `MOSI`→6, `CSN`(G8)→9, `CE`(G1)→7, `IRQ` left open. Solder the capacitor directly across the module's VCC/GND legs, keep every wire under 10 cm, and never power it from `EXT_5V`/`5V_IN` — the module is 3.3 V only and burns on 5 V.
 - Full pin tables, Hat2-Bus pinout and per-module wiring follow in Turkish.
 
 ---
@@ -75,20 +76,88 @@ Menü doğrulama: `RF > Config > RF Module > CC1101` seçili olmalıdır.
 
 ### B. nRF24L01+PA+LNA (2.4 GHz Spectrum / MouseJack / Jammer)
 
-| nRF24 Pini | StickS3 Pini | Hat2 Pin No | Not |
+Harici antenli **`nRF24L01+PA+LNA`** modelini kullan; anteni olmayan çıplak PCB'li modül çalışır ama menzili ~10 m'de kalır. Modül **3.3 V** ile çalışır, **5 V verilirse yanar**.
+
+#### Pin tablosu (tek doğru kaynak)
+
+| nRF24 Pini | StickS3 GPIO | Hat2 Pin No | Not |
 | :--- | :--- | :---: | :--- |
-| `VCC` | `3V3` | 13 | **VCC–GND arasına 10–47 µF kapasitör şart** |
-| `GND` | `GND` | 1 | Kapasitörün eksi bacağı doğrudan buraya |
-| `SCK` | `G5` | 2 | Ortak SPI Clock |
-| `MISO` | `G4` | 4 | Ortak SPI MISO |
-| `MOSI` | `G6` | 6 | Ortak SPI MOSI |
-| `CSN` | `G8` | 9 | nRF24 Chip Select |
-| `CE` | `G1` | 7 | Chip Enable |
-| `IRQ` | Boş | - | Bağlanmaz |
+| `GND` | `GND` | **1** | Kapasitörün eksi bacağı doğrudan buraya |
+| `VCC` | `3V3` | **13** | **VCC–GND arasına 10–47 µF kapasitör şart** |
+| `SCK` | `G5` | **2** | Ortak SPI Clock |
+| `MISO` | `G4` | **4** | Ortak SPI MISO |
+| `MOSI` | `G6` | **6** | Ortak SPI MOSI |
+| `CSN` | `G8` | **9** | nRF24 Chip Select |
+| `CE` | `G1` | **7** | Chip Enable |
+| `IRQ` | Boş | — | Bağlanmaz (Bruce kullanmaz) |
 
-> **Bruce Wiki hatası uyarısı:** Bazı eski topluluk şemalarında nRF24 `CSN` pini `G7` olarak yazılmıştır. StickS3 profilinde (`boards/m5stack-sticks3/interface.cpp`) **`G7` SD Kart `CS` pinidir**. nRF24 `CSN` için doğru pin **`G8`**, `CE` için **`G1`**'dir.
+#### Bağlantı şeması
 
-> **Kapasitör kuralı:** Harici antenli `PA+LNA` modüller TX anında ani akım çeker. Modül besleme pinlerine en yakın noktaya **10–47 µF** (elektrolitik veya seramik) kondansatör lehimlemezsen ya `NRF24 not found` hatası alırsın ya da cihaz TX sırasında brownout reset atar.
+```
+      nRF24L01+PA+LNA                    Hat2-Bus soket (ekrandan bak)
+    ┌──────────────────┐                     1   2
+    │  GND ────────────┼────────────────────  1  (GND)
+    │  VCC ────────────┼──────────────────── 13  (3V3)   ▲
+    │                  │                    │            │ 10-47 µF
+    │  SCK ────────────┼────────────────────  2  (G5)     │ VCC-GND
+    │  MISO ───────────┼────────────────────  4  (G4)     │ arasına
+    │  MOSI ───────────┼────────────────────  6  (G6)     │ en yakın
+    │  CSN ────────────┼────────────────────  9  (G8)     │
+    │  CE ─────────────┼────────────────────  7  (G1)     │
+    │  IRQ    (boş)    │                    │            │
+    └──────────────────┘                    1   2 ────────┘
+```
+
+#### Adım adım takma sırası
+
+1. Cihazı kapat (USB'yi çıkar, batarya düğmesiyle kapat).
+2. Hat2-Bus pin numaralarını bul: cihaza **ekrandan** bakarken üstteki 2×8 soketin **sol sütunu tek** (1, 3, 5, 7, 9, 11, 13, 15), **sağ sütunu çift** (2, 4, 6, 8, 10, 12, 14, 16) numaralıdır. **Pin 1** sol üst köşedir.
+3. Önce **GND (pin 1)** bağla.
+4. **VCC (pin 13)** bağla. Kapasitörün eksi bacağını GND'ye, artı bacağını modülün VCC bacağına **en yakın noktada** lehimle.
+5. SPI hatları: **SCK → pin 2**, **MISO → pin 4**, **MOSI → pin 6**.
+6. Kontrol pinleri: **CSN → pin 9**, **CE → pin 7**.
+7. `IRQ` boşta kalır.
+8. Multimetre ile **3V3–GND arasını kısa devreye karşı** ölç.
+9. Cihazı aç.
+
+#### Kapasitör kuralı (en sık arıza nedeni)
+
+Harici antenli `PA+LNA` modüller TX anında ani akım çeker. Besleme pinlerine en yakın noktaya **10–47 µF** (elektrolitik veya seramik) kondansatör lehimlenmezse iki hatadan biri olur:
+
+- `NRF24 not found` veya `NRF24 module not detected`
+- TX sırasında brownout reset (cihaz kendini yeniden başlatır)
+
+Elektrolitik kullanıyorsan **kısa bacak (−) → GND, uzun bacak (+) → VCC**. Seramik kondansatörde polarite yoktur ve tepki hızı daha iyidir; **10 µF seramik** en pratik çözümdür.
+
+#### Kablo ve parazit kuralları
+
+Cihazın kendi `nrf_info()` uyarısı: *"This device is VERY sensible to noise, so long wires or passing near VCC line can make things go wrong."*
+
+- Her kablo **en fazla 10 cm**, ideal **5 cm**.
+- `SCK`, `MISO`, `MOSI` kablolarını **VCC kablosunun yanından geçirme**.
+- Kabloları birbirine dolama; düz ve kısa tut.
+
+> **Eski şema uyarısı:** Bazı topluluk şemalarında nRF24 `CSN` pini `G7` olarak yazılmıştır. StickS3 profilinde (`boards/m5stack-sticks3/interface.cpp`) **`G7` SD Kart `CS` pinidir**. nRF24 `CSN` için doğru pin **`G8`**, `CE` için **`G1`**'dir.
+
+#### Doğrulama
+
+| Yol | Komut / Menü | Beklenen |
+| :--- | :--- | :--- |
+| Menü | `NRF24 > Spectrum` | Grafik hareket eder (modül görüldü) |
+| Menü | `NRF24 > Jammer` | Kanal numarası artar, `Any key stops` |
+| Menü | `BLE > BLE Death Attack > Sweep` | `Carrier bursts` sayacı artar |
+| Seri CLI | `evo_ble_death sweep 10` | `[DEATH] carrier bursts=N` |
+| Seri CLI | `evo_ble_death sweep 10` (modül yok) | `[DEATH] SWEEP needs an NRF24 module (not detected)` |
+
+#### Sık yapılan 3 hata
+
+1. **CSN'yi G7'ye takmak.** G7 SD kartın CS pinidir; nRF24 orada cevap vermez. Doğrusu **G8**.
+2. **G0'a bir şey takmak.** Hat2 pin 5'teki `G0` boot/strapping pinidir ve `M5PM1` güç yöneticisine bağlıdır; dokunma.
+3. **5 V vermek.** `EXT_5V` (pin 3) ve `5V_IN` (pin 15) nRF24'ü yakar. Yalnızca pin 13 (3V3).
+
+#### Diğer modüllerle birlikte kullanım
+
+SD kart, CC1101, nRF24 ve PN532 **aynı SPI hattını** (`G5`/`G4`/`G6`) paylaşır; her birinin CS pini farklı olduğu için (SD=`G7`, CC1101=`G2`, nRF24=`G8`, PN532=`G43`) aynı anda takılabilirler. İlk kurulumda yine de **tek tek takıp doğrula** — bir arıza çıktığında hangi modülden geldiği anlaşılır.
 
 ### C. Paylaşımlı SPI + MicroSD Kart Okuyucu
 

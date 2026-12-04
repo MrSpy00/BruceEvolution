@@ -33,6 +33,7 @@
 | Rehber / Guide | Kapsam / Scope |
 | :--- | :--- |
 | [docs/HARDWARE-AND-WIRING.md](docs/HARDWARE-AND-WIRING.md) | M5StickS3 pin haritası, Hat2-Bus 16P, CC1101 / nRF24 / SD / PN532 / GPS bağlantıları, donanım güvenlik kuralları ve sorun giderme |
+| [docs/NRF24-WIRING.md](docs/NRF24-WIRING.md) | **nRF24L01+PA+LNA adım adım bağlantı rehberi:** Hat2 pin numaraları, kapasitör lehimleme, şema, doğrulama ve sık yapılan hatalar |
 | [docs/CONTROLS-AND-MENUS.md](docs/CONTROLS-AND-MENUS.md) | 2 tuşlu (`SEL=G11`, `DW=G12`) kontrol rehberi, tüm menüler, ayar tuzakları ve Serial CLI komutları |
 | [docs/BUILD-FLASH-RECOVERY.md](docs/BUILD-FLASH-RECOVERY.md) | PlatformIO derleme adımları, `esptool` 8 MB yedekleme/silme/flashlama, LittleFS kurtarma ve Web Flasher |
 | [docs/BUGS-AND-OPTIMIZATIONS.md](docs/BUGS-AND-OPTIMIZATIONS.md) | `v0.1` kök nedenli hata düzeltmeleri, P0/P1/P2 kararlılık yamaları, bellek kazanımları ve SHA-256 tablosu |
