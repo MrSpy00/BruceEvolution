@@ -5,7 +5,7 @@
 
 Bu belge, **BruceEvolution v0.2** ile **resmi Bruce 1.17** ve M5Launcher'daki **Apead `Bruce 1.16.1-m5stack-sticks3`** kaydını; boyut, bellek, açılış süresi, menü gecikmesi ve kararlılık açısından karşılaştırır. Tüm sayılar aynı M5StickS3 (`ESP32-S3-PICO-1-N8R8`, 8 MB flash + 8 MB OPI PSRAM) üzerinde, aynı USB seri portu (COM10, 115200 baud) ve aynı ölçüm betiğiyle alınmıştır.
 
-> **Özet:** BruceEvolution'un ham hız farkı küçüktür (daha fazla boş heap, biraz daha hızlı açılış, daha küçük imaj); asıl kazanç **24 kök neden düzeltmesi**, **48/48 menü taraması** ve **boş coredump** ile ölçülen kararlılıktır. Lite imaj, 1.17'ye göre %40,7 daha küçüktür.
+> **Özet:** BruceEvolution'un ham hız farkı küçüktür (daha fazla boş heap, biraz daha hızlı açılış, daha küçük imaj); asıl kazanç **24 kök neden düzeltmesi**, **48/48 menü taraması** ve **boş coredump** ile ölçülen kararlılıktır. Lite imaj, 1.17'ye göre %40,4 daha küçüktür.
 
 ---
 
@@ -29,8 +29,8 @@ BruceEvolution imajları: `v0.2` release asset'leri (SHA-256 `SHA256SUMS.txt` i�
 
 | Metrik | BruceEvolution full `0.2` | Resmi Bruce `1.17` | Fark (full vs 1.17) | BruceEvolution lite `0.2` | Resmi Bruce `1.16.1` (Apead tabanı) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Birleşik `.bin` | **4,751,360 B** | 4,801,984 B | **-50,624 B (-1,05 %)** | **2,858,432 B** | 4,379,856 B |
-| Statik RAM (`.data+.bss`) | **130,700 B** | — (release ölçümü yok) | — | **114,700 B** | — |
+| Birleşik `.bin` | **4,754,704 B** | 4,801,984 B | **-47,280 B (-0,98 %)** | **2,862,080 B** | 4,379,856 B |
+| Statik RAM (`.data+.bss`) | **130,820 B** | — (release ölçümü yok) | — | **114,700 B** | — |
 | Toplam heap | **269,595 B** | 268,531 B | **+1,064 B (+0,40 %)** | — | — |
 | Boş heap (boot) | **137,403 B** | 136,519 B | **+884 B (+0,65 %)** | — | — |
 | Boş PSRAM | 8,384,524 B | 8,384,524 B | eşit | — | — |
@@ -56,9 +56,9 @@ BruceEvolution imajları: `v0.2` release asset'leri (SHA-256 `SHA256SUMS.txt` i�
 
 ### 3.2 Bellek ve boyut
 
-- Full imaj 1.17'ye göre **74 KB daha küçük**, buna rağmen **884 B daha fazla boş heap** ve **1.064 B daha büyük toplam heap** sunuyor.
-- Lite imaj **2,85 MB**; 1.17'nin **%40,7** altında, 1.16.1'in **%35,0** altında. M5Launcher `bruce1` yuvasında **1.478.656 B** boş alan bırakıyor.
-- Statik RAM stok referansa göre **1.184 B** azaldı; DIRAM'da **1.392 B** ek boş alan var.
+- Full imaj 1.17'ye göre **47 KB daha küçük**, buna rağmen **884 B daha fazla boş heap** ve **1.064 B daha büyük toplam heap** sunuyor.
+- Lite imaj **2,86 MB**; 1.17'nin **%40,4** altında, 1.16.1'in **%34,7** altında. M5Launcher `bruce1` yuvasında **1.475.008 B** boş alan bırakıyor.
+- Statik RAM stok referansa göre **1.264 B** azaldı.
 
 ### 3.3 Sürüm ve özellik seviyesi
 
@@ -85,7 +85,7 @@ BruceEvolution imajları: `v0.2` release asset'leri (SHA-256 `SHA256SUMS.txt` i�
 
 This document compares **BruceEvolution v0.2** with **official Bruce 1.17** and the M5Launcher **Apead `Bruce 1.16.1-m5stack-sticks3`** entry on size, memory, boot time, menu latency and stability. All numbers were measured on the same M5StickS3 (`ESP32-S3-PICO-1-N8R8`, 8 MB flash + 8 MB OPI PSRAM), the same USB serial port (COM10, 115200 baud) and the same harness.
 
-> **Summary:** the raw speed gain is small (more free heap, slightly faster boot, smaller image); the real gain is **24 root-cause fixes**, a **48/48 menu sweep** and an **empty coredump**. The lite image is **40.7% smaller** than 1.17.
+> **Summary:** the raw speed gain is small (more free heap, slightly faster boot, smaller image); the real gain is **24 root-cause fixes**, a **48/48 menu sweep** and an **empty coredump**. The lite image is **40.4% smaller** than 1.17.
 
 ## Method
 
@@ -105,8 +105,8 @@ BruceEvolution images: `v0.2` release assets (SHA-256 in `SHA256SUMS.txt`).
 
 | Metric | BruceEvolution full `0.2` | Official Bruce `1.17` | Delta (full vs 1.17) | BruceEvolution lite `0.2` | Official Bruce `1.16.1` (Apead base) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Merged `.bin` | **4,751,360 B** | 4,801,984 B | **-50,624 B (-1,05 %)** | **2,858,432 B** | 4,379,856 B |
-| Static RAM (`.data+.bss`) | **130,700 B** | not measured from release | — | **114,700 B** | — |
+| Merged `.bin` | **4,754,704 B** | 4,801,984 B | **-47,280 B (-0.98%)** | **2,862,080 B** | 4,379,856 B |
+| Static RAM (`.data+.bss`) | **130,820 B** | not measured from release | — | **114,700 B** | — |
 | Total heap | **269,595 B** | 268,531 B | **+1,064 B (+0.40%)** | — | — |
 | Free heap (boot) | **137,403 B** | 136,519 B | **+884 B (+0.65%)** | — | — |
 | Free PSRAM | 8,384,524 B | 8,384,524 B | equal | — | — |
@@ -125,7 +125,7 @@ BruceEvolution images: `v0.2` release assets (SHA-256 in `SHA256SUMS.txt`).
 - **Base MAC is preserved** after `Bad BLE`, `BLE Keyboard`, `Media Cmds` and `Presenter mode` (`14:C1:9F:D5:41:78`); stored pin settings survive.
 - **BLE API and BLE menus no longer collide:** opening a BLE menu releases the API first; no panic after the 75 s battery-task window.
 - **Ninebot and settings menus exit in one `Esc`**; 8 recursive menu loops were removed.
-- Full image is **74 KB smaller** than 1.17 while offering **884 B more free heap**; lite is **40.7% smaller** than 1.17 and leaves **1,478,656 B** free in the `bruce1` slot.
+- Full image is **47 KB smaller** than 1.17 while offering **884 B more free heap**; lite is **40.4% smaller** than 1.17 and leaves **1,475,008 B** free in the `bruce1` slot.
 - Static RAM is **1,184 B lower** than the stock reference, with **1,392 B more free DIRAM**.
 
 ## Honest limits

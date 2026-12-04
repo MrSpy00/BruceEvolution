@@ -102,9 +102,9 @@ PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) ile doğrulanmış fin
 
 | Metrik | `m5stack-sticks3-evolution` (`0.2`) | `m5stack-sticks3-evolution-lite` (`0.2`) | Stok `m5stack-sticks3` (referans) |
 | :--- | ---: | ---: | ---: |
-| **PIO RAM (`.data + .bss`)** | `130,772 B` (`%39.9`) | — | `131,884 B` (`%40.2`) |
-| **PIO Flash (8 MB)** | `4,685,407 B` (`%55.9`) | — | `4,743,859 B` (`%56.6`) |
-| **Birleşik `.bin` (`0x0`)** | `4,751,360 B` | `2,858,432 B` | `4,829,392 B` |
+| **PIO RAM (`.data + .bss`)** | `130,820 B` (`%39.9`) | `114,700 B` (`%35.0`) | `132,084 B` (`%40.3`) |
+| **PIO Flash (8 MB)** | `4,689,168 B` (`%55.9`) | `2,796,544 B` (`%33.3`) | `4,765,584 B` (`%56.8`) |
+| **Birleşik `.bin` (`0x0`)** | `4,754,704 B` | `2,862,080 B` | `4,831,120 B` |
 
 | Yayın Dosyası | SHA-256 |
 | :--- | :--- |
@@ -212,9 +212,9 @@ Measured with PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`):
 
 | Metric | `m5stack-sticks3-evolution` (`0.2`) | `m5stack-sticks3-evolution-lite` (`0.2`) | Stock `m5stack-sticks3` (reference) |
 | :--- | ---: | ---: | ---: |
-| **PIO RAM (`.data + .bss`)** | `130,772 B` (`39.9%`) | — | `131,884 B` (`40.2%`) |
-| **PIO Flash (8 MB)** | `4,684,335 B` (`55.8%`) | — | `4,743,859 B` (`56.6%`) |
-| **Merged `.bin` (`0x0`)** | `4,751,360 B` | `2,858,432 B` | `4,829,392 B` |
+| **PIO RAM (`.data + .bss`)** | `130,820 B` (`39.9%`) | `114,700 B` (`35.0%`) | `132,084 B` (`40.3%`) |
+| **PIO Flash (8 MB)** | `4,689,168 B` (`55.9%`) | `2,796,544 B` (`33.3%`) | `4,765,584 B` (`56.8%`) |
+| **Merged `.bin` (`0x0`)** | `4,754,704 B` | `2,862,080 B` | `4,831,120 B` |
 
 > The stock column is a local reference build from the same source. Per-release checksums are published in `SHA256SUMS.txt`; see [docs/COMPARISON.md](docs/COMPARISON.md) for the measured comparison against the official release.
 
