@@ -1,4 +1,7 @@
-﻿# BruceEvolution v0.2 Hata Düzeltmeleri ve Optimizasyon Kaydı
+# BruceEvolution v0.2 Hata Düzeltmeleri ve Optimizasyon Kaydı
+
+> **Rehberler:** [Donan?m](HARDWARE-AND-WIRING.md) ? [nRF24 ba?lant?s?](NRF24-WIRING.md) ? [Kontrol ve men?ler](CONTROLS-AND-MENUS.md) ? [Derleme/Flash/Kurtarma](BUILD-FLASH-RECOVERY.md) ? [Hata kayd?](BUGS-AND-OPTIMIZATIONS.md) ? [Kar??la?t?rma](COMPARISON.md) ? [Launcher katalo?u](LAUNCHER-CATALOG.md)
+
 
 Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.2** sürümüne geçerken M5StickS3 (`ESP32-S3-PICO-1-N8R8`) üzerinde tespit edilen ve kök nedenleriyle çözülen tüm donanım, bellek, kilitlenme ve kullanıcı arayüzü hatalarını kayıt altına alır.
 

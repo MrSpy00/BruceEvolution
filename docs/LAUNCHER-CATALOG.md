@@ -1,4 +1,7 @@
-﻿# Launcher Kataloğuna Ekleme (`catalog.html`)
+# Launcher Kataloğuna Ekleme (`catalog.html`)
+
+> **Rehberler:** [Donan?m](HARDWARE-AND-WIRING.md) ? [nRF24 ba?lant?s?](NRF24-WIRING.md) ? [Kontrol ve men?ler](CONTROLS-AND-MENUS.md) ? [Derleme/Flash/Kurtarma](BUILD-FLASH-RECOVERY.md) ? [Hata kayd?](BUGS-AND-OPTIMIZATIONS.md) ? [Kar??la?t?rma](COMPARISON.md) ? [Launcher katalo?u](LAUNCHER-CATALOG.md)
+
 
 Bu belge, BruceEvolution'ın **M5Launcher** cihaz içi kataloğunda (`https://bmorcelli.github.io/Launcher/catalog.html`) listelenmesi için gereken her adımı anlatır. Katalog, M5Burner/LauncherHub altyapısı üzerinden çalışır; GitHub'a dosya eklemek yetmez.
 

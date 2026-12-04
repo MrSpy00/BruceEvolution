@@ -1,4 +1,7 @@
-﻿# M5StickS3 Kontrol ve Menü Kullanım Rehberi
+# M5StickS3 Kontrol ve Menü Kullanım Rehberi
+
+> **Rehberler:** [Donan?m](HARDWARE-AND-WIRING.md) ? [nRF24 ba?lant?s?](NRF24-WIRING.md) ? [Kontrol ve men?ler](CONTROLS-AND-MENUS.md) ? [Derleme/Flash/Kurtarma](BUILD-FLASH-RECOVERY.md) ? [Hata kayd?](BUGS-AND-OPTIMIZATIONS.md) ? [Kar??la?t?rma](COMPARISON.md) ? [Launcher katalo?u](LAUNCHER-CATALOG.md)
+
 
 M5StickS3'te dokunmatik ekran veya döner kodlayıcı (encoder) yoktur. Tüm arayüz iki fiziksel tuşla yönetilir: ön yüzdeki **`SEL` (`G11`)** ve yan kenardaki **`DW` (`G12`)**. Bu rehber, BruceEvolution v0.2 ile tüm menüleri ve kısayolları takılmadan kullanman için hazırlandı.
 

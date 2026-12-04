@@ -1,4 +1,6 @@
-# nRF24L01+ → M5StickS3 Bağlantı Rehberi
+﻿# nRF24L01+ → M5StickS3 Bağlantı Rehberi
+
+> **Diğer rehberler:** [Donanım haritası ve tüm modüller](HARDWARE-AND-WIRING.md) · [Kontrol ve menüler](CONTROLS-AND-MENUS.md) · [Derleme, flash ve kurtarma](BUILD-FLASH-RECOVERY.md) · [Hata düzeltmeleri](BUGS-AND-OPTIMIZATIONS.md)
 
 Bu rehber, **M5StickS3** (`ESP32-S3-PICO-1-N8R8`) kartına **nRF24L01+PA+LNA** modülünü
 **eksiksiz ve doğru** şekilde bağlamanı sağlar. Tüm pinler `boards/m5stack-sticks3/interface.cpp`

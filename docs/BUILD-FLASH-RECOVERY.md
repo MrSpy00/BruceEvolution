@@ -1,4 +1,7 @@
-﻿# Derleme, Flash ve Kurtarma Rehberi (BruceEvolution)
+# Derleme, Flash ve Kurtarma Rehberi (BruceEvolution)
+
+> **Rehberler:** [Donan?m](HARDWARE-AND-WIRING.md) ? [nRF24 ba?lant?s?](NRF24-WIRING.md) ? [Kontrol ve men?ler](CONTROLS-AND-MENUS.md) ? [Derleme/Flash/Kurtarma](BUILD-FLASH-RECOVERY.md) ? [Hata kayd?](BUGS-AND-OPTIMIZATIONS.md) ? [Kar??la?t?rma](COMPARISON.md) ? [Launcher katalo?u](LAUNCHER-CATALOG.md)
+
 
 Bu rehber, **M5StickS3** (`ESP32-S3-PICO-1-N8R8`, 8 MB Flash, 8 MB Octal PSRAM) için BruceEvolution kaynak kodunu sıfırdan derlemeyi, tek parça `.bin` üretmeyi, `esptool` ile güvenli şekilde flashlamayı ve olası bir kilitlenme durumunda cihazı kurtarmayı adım adım açıklar.
 

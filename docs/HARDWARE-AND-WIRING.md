@@ -1,4 +1,7 @@
-﻿# M5StickS3 Donanım Haritası ve Modül Bağlantı Rehberi
+# M5StickS3 Donanım Haritası ve Modül Bağlantı Rehberi
+
+> **Rehberler:** [Donan?m](HARDWARE-AND-WIRING.md) ? [nRF24 ba?lant?s?](NRF24-WIRING.md) ? [Kontrol ve men?ler](CONTROLS-AND-MENUS.md) ? [Derleme/Flash/Kurtarma](BUILD-FLASH-RECOVERY.md) ? [Hata kayd?](BUGS-AND-OPTIMIZATIONS.md) ? [Kar??la?t?rma](COMPARISON.md) ? [Launcher katalo?u](LAUNCHER-CATALOG.md)
+
 
 Bu rehber, **M5StickS3** (`ESP32-S3-PICO-1-N8R8`) kartı üzerinde **BruceEvolution** çalıştırırken bilmen gereken tüm pinleri, harici RF/NFC/GPS bağlantılarını ve kartı yakmamak için dikkat etmen gereken donanım sınırlarını özetler.
 
@@ -77,6 +80,8 @@ Menü doğrulama: `RF > Config > RF Module > CC1101` seçili olmalıdır.
 ### B. nRF24L01+PA+LNA (2.4 GHz Spectrum / MouseJack / Jammer)
 
 Harici antenli **`nRF24L01+PA+LNA`** modelini kullan; anteni olmayan çıplak PCB'li modül çalışır ama menzili ~10 m'de kalır. Modül **3.3 V** ile çalışır, **5 V verilirse yanar**.
+
+> Adım adım fotoğraf tarifi, kapasitör lehimleme ve doğrulama için ayrı rehber: **[NRF24-WIRING.md](NRF24-WIRING.md)**.
 
 #### Pin tablosu (tek doğru kaynak)
 

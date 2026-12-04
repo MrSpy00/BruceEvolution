@@ -1,4 +1,7 @@
-﻿# BruceEvolution v0.2 — Karşılaştırma / Comparison
+# BruceEvolution v0.2 — Karşılaştırma / Comparison
+
+> **Rehberler:** [Donan?m](HARDWARE-AND-WIRING.md) ? [nRF24 ba?lant?s?](NRF24-WIRING.md) ? [Kontrol ve men?ler](CONTROLS-AND-MENUS.md) ? [Derleme/Flash/Kurtarma](BUILD-FLASH-RECOVERY.md) ? [Hata kayd?](BUGS-AND-OPTIMIZATIONS.md) ? [Kar??la?t?rma](COMPARISON.md) ? [Launcher katalo?u](LAUNCHER-CATALOG.md)
+
 
 Bu belge, **BruceEvolution v0.2** ile **resmi Bruce 1.17** ve M5Launcher'daki **Apead `Bruce 1.16.1-m5stack-sticks3`** kaydını; boyut, bellek, açılış süresi, menü gecikmesi ve kararlılık açısından karşılaştırır. Tüm sayılar aynı M5StickS3 (`ESP32-S3-PICO-1-N8R8`, 8 MB flash + 8 MB OPI PSRAM) üzerinde, aynı USB seri portu (COM10, 115200 baud) ve aynı ölçüm betiğiyle alınmıştır.
 
