@@ -62,6 +62,38 @@ Kablo renkleri tamamen keyfîdir; elektriksel anlamı yoktur.
 
 ---
 
+## 3.1. Modülün üzerindeki fiziksel pin dizilimi
+
+Modülün 8 pini **tek sıra değil, 2×4** dizilir. Anten yukarıda ve pinler sana dönükken:
+
+| Konum | Sol sütun | Sağ sütun |
+| :--- | :--- | :--- |
+| **1. sıra (antene en yakın)** | **1** `GND` | **2** `VCC` |
+| **2. sıra** | **3** `CE` | **4** `CSN` |
+| **3. sıra** | **5** `SCK` | **6** `MOSI` |
+| **4. sıra (antenden en uzak)** | **7** `MISO` | **8** `IRQ` |
+
+```
+        ┌─── anten / PCB kenarı ───┐
+             1 GND    2 VCC
+             3 CE     4 CSN
+             5 SCK    6 MOSI
+             7 MISO   8 IRQ
+        └─── alt kenar ───────────┘
+```
+
+Bu numaralandırma Nordic'in resmî `nRF24L01+ Reference Module` (`J1` konnektör) tablosuyla birebir aynıdır:
+`1 GND, 2 VDD, 3 CE, 4 CSN, 5 SCK, 6 MOSI, 7 MISO, 8 IRQ`.
+
+**Pin 1'i kesin olarak bulmanın iki yolu:**
+
+1. **Kare lehim pedi:** Pin 1'in (`GND`) pedi **kare**, diğer yedi ped yuvarlak/dikdörtgendir. Antene en yakın sıradaki sol pindir.
+2. **Multimetre süreklilik testi:** Cihaz kapalıyken modülün metal ekranına (veya anten konnektörünün dış metaline) bir prob, pinlere diğer probu değdir. **Süreklilik veren pin `GND` = pin 1**'dir. Bu test yanlış bağlantıyı kesin olarak eler.
+
+> ⚠️ **Yaygın yanlış:** Bazı topluluk görselleri pinleri `GND, VCC, SCK, MISO, MOSI, CSN, CE, IRQ` gibi **işlev sırasına** göre dizer. Bu fiziksel dizilim değildir; `VCC` ile `GND`'yi ters bağlamana yol açar. Fiziksel sıra yukarıdaki tablodur.
+
+---
+
 ## 4. Şema
 
 ```
@@ -114,6 +146,44 @@ PA+LNA modül TX anında ani akım çeker. Besleme pinlerine **en yakın** nokta
 
 Kapasitörü **modül üzerindeki VCC/GND bacaklarına** lehimle, kabloya değil. Kablo ile
 kapasitör arasındaki her mm, TX anındaki ani akımı emme yeteneğini düşürür.
+
+---
+
+## 6.1. Kapasitörsüz kullanım — `Power profile` (v0.2)
+
+**Kondansatörün yoksa modül yine de çalışır.** v0.2, nRF24 menüsüne kalıcı bir güç profili seçeneği ekler:
+
+```
+NRF24 > Power: Capacitor ok      ← varsayılan, PA_MAX, tam hız
+NRF24 > Power: No capacitor      ← düşük güç, güvenli çalışma
+```
+
+`NRF24` menüsünü **ilk kez** açtığında cihaz sana bir kez sorar, cevabı `/bruce.conf` içine kaydeder ve bir daha sormaz. İstediğin zaman `NRF24 > Power: ...` satırından değiştirebilirsin.
+
+| | `Capacitor ok` | `No capacitor` |
+| :--- | :--- | :--- |
+| TX gücü | `RF24_PA_MAX` (~+20 dBm) | `RF24_PA_LOW` (~+5 dBm) |
+| Jammer kanal beklemesi | 1 ms | 6 ms |
+| BLE hop aralığı | 100 ms | 180 ms |
+| Taşıyıcı açılış settle | yok | 8 ms |
+| Beklenen menzil | ~100 m+ | ~5–15 m |
+| Brownout riski | kapasitörle yok | en aza indirilir |
+
+**Nasıl çalışır:** PA+LNA yükselteci TX anında tepe akım çeker. Kapasitör bu darbeyi emer; yoksa 3V3 rayı çöker ve ESP32 brownout reset atar. `No capacitor` profili darbe genliğini düşürür, darbeler arasını açar ve ilk taşıyıcıyı yavaş başlatır.
+
+**Otomatik kurtarma:** Modül TX sırasında SPI hattından düşerse jammer döngüsü 2 saniyede bir `isChipConnected()` kontrolü yapar ve `nrf24RecoverAfterBrownout()` ile radyoyu yeniden başlatır. Cihazı yeniden başlatman gerekmez.
+
+**Doğrulama:** `NRF24 > NRF Jammer` ekranında `POWER: Low (no cap)` satırı görünür.
+
+Seri CLI'den:
+
+```sh
+evo_nrf status          # nrf24 profile: capacitor | pa=MAX hop=1ms
+evo_nrf nocap           # PA_LOW'a geçer ve kalıcı yazar
+evo_nrf cap             # tam güce döner
+```
+
+> Bu bir **geçici çözümdür**. Tam güç ve kararlılık için 10 µF seramik kondansatör hâlâ önerilir; profil, kapasitörünü henüz edinmemiş kullanıcının cihazı hiç kullanamaması yerine düşük güçle çalıştırmasını sağlar.
 
 ---
 
@@ -206,13 +276,26 @@ A: Besleme kararsız. Kapasitör + kısa kablo + sağlam GND.
 **Q: nRF24 ile SD kartı aynı anda kullanınca biri gidiyor.**
 A: SPI hattında parazit. Kabloları kısalt, modülleri fiziksel olarak ayır.
 
+**Q: Kondansatörüm yok, modül hiç çalışmıyor / cihaz TX'te reset atıyor.**
+A: `NRF24 > Power: No capacitor` profilini seç. Bu profil TX gücünü düşürür, darbeler
+arasını açar ve modül düşerse otomatik kurtarma yapar. Menzil ~5–15 m'ye iner ama
+cihaz reset atmaz. Kalıcı çözüm 10 µF seramik kapasitördür.
+
+**Q: `Power: No capacitor` seçtim, jammer zayıf.**
+A: Beklenen davranış — `RF24_PA_LOW` (~+5 dBm) kullanılıyor. Hedefe yaklaş veya
+10 µF seramik kondansatör ekleyip `Power: Capacitor ok`'a dön.
+
+**Q: Kapasitör lehimledim, hangi profili seçmeliyim?**
+A: `Power: Capacitor ok`. Bu varsayılandır; tam güç ve en hızlı atlama.
+
 ---
 
 ## 12. Özet kontrol listesi
 
 - [ ] `nRF24L01+PA+LNA` modül (antenli)
-- [ ] 10 µF seramik veya 10–47 µF elektrolitik kapasitör
+- [ ] 10 µF seramik veya 10–47 µF elektrolitik kapasitör *(yoksa `Power: No capacitor` profili)*
 - [ ] ≤10 cm jumper kablolar
+- [ ] **Pin 1 doğrulandı** (kare ped veya multimetre süreklilik testi)
 - [ ] GND → pin 1
 - [ ] VCC → pin 13 (3V3, **5V değil**)
 - [ ] SCK → pin 2, MISO → pin 4, MOSI → pin 6
@@ -220,5 +303,6 @@ A: SPI hattında parazit. Kabloları kısalt, modülleri fiziksel olarak ayır.
 - [ ] IRQ boş
 - [ ] Kapasitör modül bacaklarına lehimli
 - [ ] 3V3–GND kısa devre yok
+- [ ] `NRF24 > Power` profil seçildi (kapasitör durumuna göre)
 - [ ] `NRF24 > Spectrum` grafiği hareket ediyor
 - [ ] `evo_ble_death sweep 10` → `carrier bursts` artıyor

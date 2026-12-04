@@ -7,6 +7,15 @@
 #include "modules/NRF24/nrf_spectrum.h"
 
 void NRF24Menu::optionsMenu() {
+#ifdef BRUCE_EVOLUTION
+    // Ask once, the first time this menu is opened on a device that has not
+    // answered yet. Picking wrong is what makes a capacitor-less PA+LNA module
+    // reset the board mid-TX, so the question comes before any feature runs.
+    if (bruceConfig.nrf24PowerProfile < 0 || bruceConfig.nrf24PowerProfile > 1) {
+        nrf24PowerProfileMenu();
+    }
+#endif
+
     while (true) {
         returnToMenu = false;
         std::vector<Option> localOptions;
@@ -16,6 +25,17 @@ void NRF24Menu::optionsMenu() {
         localOptions.push_back({"MouseJack", nrf_mousejack});
 #endif
         localOptions.push_back({"NRF Jammer", nrf_jammer});
+
+#ifdef BRUCE_EVOLUTION
+        // Power profile: the single most common failure is a PA+LNA module with
+        // no decoupling capacitor, which browns the board out mid-TX. Exposing
+        // the choice here lets anyone without a capacitor still run every NRF24
+        // feature instead of watching the device reboot.
+        localOptions.push_back(
+            {"Power: " + String(nrf24LowSagMode() ? "No capacitor" : "Capacitor ok"),
+             []() { nrf24PowerProfileMenu(); }}
+        );
+#endif
 
         if (!bruceConfigPins.NRF24_presets.empty())
             localOptions.push_back({"Config pins", [this]() { configMenu(); }});
@@ -29,6 +49,30 @@ void NRF24Menu::optionsMenu() {
         }
     }
 }
+
+#ifdef BRUCE_EVOLUTION
+// Asks once whether the module has a decoupling capacitor and stores the answer.
+// Shown the first time the NRF24 menu is opened on a device whose config predates
+// the setting, so nobody has to find the option before their first scan.
+void nrf24PowerProfileMenu() {
+    // Back stores the full-power default. Otherwise the prompt would reappear
+    // every time the menu opens on an unanswered config, and the "Power:" row
+    // stays available for changing it later.
+    std::vector<Option> opts = {
+        {"Has capacitor", []() { bruceConfig.setNrf24PowerProfile(0); }},
+        {"No capacitor", []() { bruceConfig.setNrf24PowerProfile(1); }},
+        {"Back", []() { bruceConfig.setNrf24PowerProfile(0); }},
+    };
+
+    loopOptions(opts, MENU_TYPE_SUBMENU, "Module power");
+
+    // Explain the trade the moment it changes, so "why is my range shorter?"
+    // answers itself.
+    if (nrf24LowSagMode()) {
+        displayWarning("Low power: stable without a capacitor, shorter range", true);
+    }
+}
+#endif
 
 void NRF24Menu::configMenu() {
     while (true) {

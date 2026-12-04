@@ -375,3 +375,31 @@ Bu bölüm, BLE ekranlarında cihazların yalnızca MAC göstermesi, rastgele ad
   - **Duzeltme:** `bleAdvertisementLabel(device, allowGenericLabel)` artik adres tipine gore durust bir etiket uretir: public adres -> sirket atanmis sabit kimlik, random adres -> "Random device". GATT deneyecek cagiranlar `false` gecer, boylece generic etiket gercek ismi maskelemez.
   - `selectTargetFromScan()` GATT turundan sonra hala MAC gosteren random adresli cihazlara "Random device" atar; `ble_common.cpp` `ble_scan()` menusu de ayni mantigi kullanir.
 - **Dogrulama:** Ayni odada `c0:1e:7c:c5:ff:46` -> `name=QCY H4-APP` (3 turda), `34:c7:db:5b:e9:e6` -> `Microsoft device` (company ID), Apple cihazlari -> `Apple device` (company ID).
+
+### 5.12 v0.6 - nRF24 guc profili (kapasitorsuz modul destegi)
+
+- **Belirti:** PA+LNA nRF24 modulu, VCC-GND arasinda ayristirma kondansatoru olmadan TX sirasinda ani akim cekiyor; 3V3 rayi coktugu icin ESP32 brownout reset atiyor. Kullanici menuye girip taramayi baslattiginda cihaz kendini yeniden baslatiyor ve hicbir ozellik kullanilamiyordu. Alternatif olarak modul `NRF24 not found` veriyordu.
+- **Kok neden:** `RF24_PA_MAX` ile her TX darbesi tepe akim cekiyor. Kondansator bu darbeyi emmek icin var; yoksa ray coker. Yazilim hicbir sekilde bu duruma uyum saglamiyordu - tek profil, tek guc seviyesi.
+- **Duzeltme (yazilimsal adaptasyon):**
+  - `BruceConfig::nrf24PowerProfile` alani eklendi (`src/core/config.h`, `config.cpp`). `-1` = henuz cevaplanmadi (ilk acilista sorulur), `0` = kondansator var, `1` = kondansator yok. `/bruce.conf` icine kalici yazilir.
+  - `NRF24Menu::optionsMenu()` ilk acilista `nrf24PowerProfileMenu()` cagirir; uc secenek: `Has capacitor`, `No capacitor`, `Back`. `Back` tam guc varsayilanini yazar, boylece soru sonsuz dongu yaratmaz; ayar menude `Power: ...` satiri olarak kalir.
+  - `nrf24LowSagMode()`, `nrf24PowerLevel()`, `nrf24HopDwellMs()`, `nrf24BeginCarrier()`, `nrf24RecoverAfterBrownout()` (`src/modules/NRF24/nrf_common.cpp/.h`) eklendi. Tum nRF24 ozellikleri ayni profili okur.
+  - **Guc seviyesi:** kondansator var -> `RF24_PA_MAX` (~+20 dBm), yok -> `RF24_PA_LOW` (~+5 dBm).
+  - **Zamanlama:** jammer kanal beklemesi 1 ms -> 6 ms, BLE hop araligi 100 ms -> 180 ms, tasiyici acilisinda 8 ms settle.
+  - **Otomatik kurtarma:** jammer dongusu 2 saniyede bir `NRFradio.isChipConnected()` kontrol eder; modul dustuyse `nrf24RecoverAfterBrownout()` radyoyu yeniden baslatir ve kullanici mudahalesi olmadan devam eder.
+  - `evo_nrf [status|cap|nocap]` CLI komutu eklendi (`src/core/serial_commands/util_commands.cpp`): ayari okur/yazar, menuye girmeden dogrulama ve kurtarma saglar.
+  - `NRF Jammer` ekranina `POWER: Low (no cap)` / `POWER: Max (cap ok)` satiri eklendi.
+- **Olcum (cihaz, COM10):**
+
+  | Komut | Cikti |
+  | :--- | :--- |
+  | `evo_nrf status` | `nrf24 profile: capacitor` / `pa=MAX hop=1ms` |
+  | `evo_nrf nocap` | `nrf24 profile: no-capacitor (PA_LOW, safer on a sagging rail)` |
+  | `evo_nrf status` (sonrasi) | `nrf24 profile: no-capacitor` / `pa=LOW hop=6ms` |
+  | `cat /bruce.conf` | `"nrf24PowerProfile": 1` (kalici yazildi) |
+  | `evo_nrf cap` -> `status` | `nrf24 profile: capacitor` / `pa=MAX hop=1ms` |
+  | `evo_ble_death sweep 8` (modul yok) | `SWEEP needs an NRF24 module (not detected)` - durust mesaj korunuyor |
+  | `free` x2 (profil degisimi sonrasi) | heap `103103 -> 88523`, sizinti yok |
+
+- **Build:** tam `4,754,496 B` (%55.9 flash, %39.9 RAM), lite `2,861,872 B` (%33.3 flash, %35.0 RAM). Ikisi de temiz.
+- **Sinirlama:** Bu bir yazilim gecici cozumudur; `PA_LOW` menzili ~5-15 m'ye indirir. Kalici cozum 10 uF seramik kondansatordur.

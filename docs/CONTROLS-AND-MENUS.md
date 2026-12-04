@@ -83,8 +83,10 @@ BLE API, cihazı NimBLE üzerinden programlanabilir bir hedefe dönüştürür. 
 - **Information:** Modül SPI bağlantısını ve `PA+LNA` algılamasını doğrular.
 - **Spectrum:** 2.400–2.479 GHz arası 80 kanallı canlı spektrum ve şelale.
 - **MouseJack:** Zafiyetli Logitech/Microsoft kablosuz dongle taraması ve havadan HID tuş enjeksiyonu.
-- **NRF Jammer:** BLE, Wi-Fi, Bluetooth veya tüm 2.4 GHz kanallarında kanal süpürme.
+- **NRF Jammer:** BLE, Wi-Fi, Bluetooth veya tüm 2.4 GHz kanallarında kanal süpürme. Ekranın `POWER:` satırı aktif güç profilini gösterir.
+- **Power: Capacitor ok / No capacitor:** v0.2 ile gelen güç profili. Modülünü ilk kez açtığında cihaz bir kez sorar ve cevabı kaydeder. Kapasitörsüz modül için `No capacitor` seç; TX gücü ve hop hızı düşer ama cihaz brownout reset atmaz. Ayrıca modül TX sırasında düşerse jammer otomatik olarak radyoyu yeniden başlatır.
 - **Config pins:** `CSN=G8`, `CE=G1` ayarlıdır. (`Config` içindeki preset seçimi v0.2'de artık CC1101 pinlerini bozmaz.)
+- **Ayrıntılı kablolama:** [NRF24-WIRING.md](NRF24-WIRING.md) — fiziksel pin dizilimi, pin 1 tespiti, kapasitör lehimleme.
 
 ### IR (Kızılötesi: Dahili TX=G46 / RX=G42)
 - **TV-B-Gone:** EU ve NA veritabanlarıyla yakındaki TV/projektörleri tek tuşla kapatır.
@@ -138,6 +140,7 @@ StickS3'ü USB-C ile bilgisayara bağlayıp herhangi bir seri terminalden (`1152
 - `evo_mem`: BruceEvolution özel komutu. Anlık `FreeHeap`, `MaxAlloc`, `DMAFree`, `DMABlk` ve `FreePSRAM` değerlerini tek satırda basar.
 - `evo_ble_scan [saniye]`: Ekransız BLE taraması. Her cihaz için çözümlenen etiket, MAC, adres tipi ve RSSI basar; isimsiz ilk birkaç cihaz için GATT `Device Name` / `Model` okumasını da raporlar.
 - `evo_ble_death sweep|drop|flood|mass [saniye]`: BLE Death Attack'ı ekransız çalıştırır. `sweep` nRF24 gerektirir; diğerleri taze bir tarama yapıp hedef seçer ve `attempts / connected / drops / refused` sayaçlarını basar. Çıktı yalnızca ölçülen sonucu yazar (`effect observed` / `no measurable effect`).
+- `evo_nrf [status|cap|nocap]`: nRF24 güç profilini okur veya ayarlar. `status` mevcut profili, PA seviyesini ve hop gecikmesini basar; `cap` tam güç (`PA_MAX`), `nocap` kapasitörsüz güvenli mod (`PA_LOW`, daha uzun bekleme, otomatik kurtarma). Menüdeki `NRF24 > Power` satırıyla aynı ayarı yazar.
 - `free`: Toplam/boş heap ve PSRAM miktarını listeler.
 - `uptime` / `date` / `i2c scan`: Çalışma süresi, saat ve dahili/harici I2C taraması.
 - `help` (veya `?`): Tüm yerleşik CLI komutlarını yazdırır.

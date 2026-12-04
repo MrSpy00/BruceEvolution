@@ -19,6 +19,9 @@ JsonDocument BruceConfig::toJson() const {
     setting["tmz"] = tmz;
     setting["dst"] = dst;
     setting["clock24hr"] = clock24hr;
+#ifdef BRUCE_EVOLUTION
+    setting["nrf24PowerProfile"] = nrf24PowerProfile;
+#endif
     setting["soundEnabled"] = soundEnabled;
     setting["soundVolume"] = soundVolume;
     setting["wifiAtStartup"] = wifiAtStartup;
@@ -190,6 +193,14 @@ void BruceConfig::fromFile(bool checkFS) {
         count++;
         log_e("Fail");
     }
+#ifdef BRUCE_EVOLUTION
+    // Absent in configs written by older firmware: keep -1 (unanswered) so the
+    // NRF24 menu prompts once, instead of logging a failure on every upgrade.
+    if (!setting["nrf24PowerProfile"].isNull()) {
+        int profile = setting["nrf24PowerProfile"].as<int>();
+        nrf24PowerProfile = (profile == 0 || profile == 1) ? profile : -1;
+    }
+#endif
     if (!setting["soundEnabled"].isNull()) {
         soundEnabled = setting["soundEnabled"].as<int>();
     } else {
@@ -549,6 +560,13 @@ void BruceConfig::setClock24Hr(bool value) {
     clock24hr = value;
     saveFile();
 }
+
+#ifdef BRUCE_EVOLUTION
+void BruceConfig::setNrf24PowerProfile(int value) {
+    nrf24PowerProfile = (value == 1) ? 1 : 0;
+    saveFile();
+}
+#endif
 
 void BruceConfig::setSoundEnabled(int value) {
     soundEnabled = value;

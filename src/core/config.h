@@ -58,6 +58,19 @@ public:
     int instantBoot = 0;
     String keyboardLang = "QWERTY"; // "QWERTY" | "AZERTY" | "QWERTZ"
 
+#ifdef BRUCE_EVOLUTION
+    // nRF24 power stability profile.
+    //  -1 = not answered yet: the NRF24 menu asks on first entry and stores the
+    //       answer, so nobody has to find the option before their first scan.
+    //   0 = "Capacitor fitted": PA_MAX, fast hop, assumes a decoupling capacitor
+    //       on the module's VCC/GND legs.
+    //   1 = "No capacitor" (low-sag): PA_LOW, longer dwell and a settle delay, so
+    //       a module without a decoupling cap still runs instead of resetting the
+    //       board mid-TX.
+    // BruceEvolution only: the stock environment keeps its original behaviour.
+    int nrf24PowerProfile = -1;
+#endif
+
 #ifdef HAS_RGB_LED
     // Led
     int ledBright = 50;
@@ -145,6 +158,9 @@ public:
     void validateTmzValue();
     void setDST(bool value);
     void setClock24Hr(bool value);
+#ifdef BRUCE_EVOLUTION
+    void setNrf24PowerProfile(int value);
+#endif
     void setSoundEnabled(int value);
     void setSoundVolume(int value);
     void validateSoundEnabledValue();

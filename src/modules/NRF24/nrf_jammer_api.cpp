@@ -43,6 +43,12 @@ bool startBLEJammer(BLEJamMode mode, int param) {
     NRF24_MODE nrfMode = nrf_setMode();
     if (!CHECK_NRF_SPI(nrfMode)) return false;
 
+#ifdef BRUCE_EVOLUTION
+    // Respect the power profile unless a caller explicitly overrode the level.
+    // A capacitor-less module on PA_MAX is the exact case that reboots the board.
+    currentPowerLevel = nrf24PowerLevel();
+#endif
+
     switch (mode) {
         case BLE_JAM_ADV_CHANNELS:
             NRFradio.startConstCarrier(currentPowerLevel, bleAdvertisingChannels[0]);
@@ -82,7 +88,14 @@ bool startBLEJammer(BLEJamMode mode, int param) {
 
 void updateBLEJammer() {
     if (!bleJammingActive) return;
-    if (isHopping && (millis() - lastChannelHop > 100)) {
+#ifdef BRUCE_EVOLUTION
+    // Low-sag mode stretches the hop interval so the rail recovers between
+    // bursts; a capacitor-backed module keeps the original 100 ms cadence.
+    unsigned long hopInterval = nrf24LowSagMode() ? 180 : 100;
+#else
+    unsigned long hopInterval = 100;
+#endif
+    if (isHopping && (millis() - lastChannelHop > hopInterval)) {
         byte *channels = NULL;
         int channelCount = 0;
         if (currentMode == BLE_JAM_HOP_ADV) {

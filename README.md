@@ -66,6 +66,8 @@ Stok `[env:m5stack-sticks3]` ortamı karşılaştırma referansı olarak tamamen
   - **BLE adres tipi koruması:** `DeviceInfo` → `SelectedDevice` → `NimBLEAddress` zinciri boyunca `addressType` taşınır; rastgele (resolvable) adresli cihazlara PUBLIC zorlanması kaldırıldı.
   - **Saat / UTC:** `updateClockTimezone()` NTP hatasını yok sayıp saati 1970'e veya bayat değere çekiyordu; artık ağ yoksa erken çıkar, `begin()` yalnızca bir kez açılır, offset `update()` öncesi uygulanır, başarısız senkronda mevcut saat korunur ve makul olmayan epoch (`< 1600000000`) yok sayılır. `wg.cpp` saat dilimini zorla Japonya'ya (JST) çeken `configTime(9*60*60, …)` çağrısı kullanıcı offsetine çevrildi. Zaman dilimi tablosundaki olmayan `UTC+0.5 (Tehran)` girdisi kaldırıldı, eksik `UTC-3.5 (Newfoundland)` eklendi.
   - **nRF24 kanal atlama:** `updateBLEJammer()` tanımlıydı ama hiçbir yerden çağrılmıyordu; yani `HOP_ADV` / `HOP_ALL` modları tek frekansta kalıyordu. Jammer menüsü ve Death Sweep artık her turda çağırır, ekranda gerçek kanal ve süre gösterilir.
+  - **nRF24 güç profili (kapasitörsüz modül desteği):** `NRF24 > Power: Capacitor ok / No capacitor`. Kondansatörü olmayan PA+LNA modüller TX anında 3V3 rayını çökertip cihazı resetliyordu; yeni profil `PA_LOW` + genişletilmiş hop aralığı + 8 ms settle uygular ve modül SPI'dan düşerse 2 saniyede bir otomatik yeniden başlatır. Menü ilk açılışta bir kez sorar ve `/bruce.conf` içine kalıcı yazar. Seri CLI: `evo_nrf [status|cap|nocap]`. Ayrıntı: [docs/NRF24-WIRING.md](docs/NRF24-WIRING.md).
+  - **Fiziksel pin dizilimi dokümantasyonu:** nRF24 (2×4, Nordic referans `J1` sırası), CC1101 (iki varyant), PN532 (üç varyant) ve SD kart modülleri için modül üzerindeki gerçek pin sırası, pin 1 tespiti (kare ped / süreklilik / diyot testi) ve yanlış topluluk şemaları uyarısı eklendi.
   - **Sahte "success" temizliği:** WhisperPair, FastPair, PIN brute-force, Auth Bypass, Jam & Connect, Advertising Spam, Audio ve HFP sonuçları artık yalnızca gerçek dönüş değerine göre raporlanır. WiFi modüllerindeki tüm `displaySuccess` çağrıları denetlendi; hepsi gerçek işlem sonucuna bağlı.
 - **v0.1 — StickS3 kararlılık temeli:**
 
@@ -119,7 +121,7 @@ Tüm harici SPI modülleri **`SCK = G5`, `MISO = G4`, `MOSI = G6`** hattını pa
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **microSD Kart** | `5` | `4` | `6` | `7` | - | SD Card CS pini **`G7`** |
 | **CC1101** | `5` | `4` | `6` | `2` | `3` (`GDO0`) | `GDO2` bağlı değil (`NC`) |
-| **nRF24L01+PA+LNA** | `5` | `4` | `6` | `8` (`CSN`) | `1` (`CE`) | `VCC-GND` arasına **`10-47 µF`** kondansatör ekleyin (Wiki'deki `G7` notu hatalıdır) |
+| **nRF24L01+PA+LNA** | `5` | `4` | `6` | `8` (`CSN`) | `1` (`CE`) | `VCC-GND` arasına **`10-47 µF`** kondansatör ekleyin (Wiki'deki `G7` notu hatalıdır). **Kondansatörsüzsen** `NRF24 > Power: No capacitor` profilini seçin — ayrıntı: [docs/NRF24-WIRING.md](docs/NRF24-WIRING.md) |
 | **PN532 (SPI / I2C)** | `5` | `4` | `6` | `43` | - | Grove I2C modunda `SDA=G9, SCL=G10` |
 
 ### 6. Hızlı Başlangıç: Yedekleme, Derleme ve Flash
@@ -175,6 +177,8 @@ The stock `[env:m5stack-sticks3]` target stays untouched as a fallback baseline.
   - **BLE address-type preservation:** `addressType` is carried through `DeviceInfo` → `SelectedDevice` → `NimBLEAddress`; forcing PUBLIC on resolvable-random devices is gone.
   - **Clock / UTC:** `updateClockTimezone()` used to ignore the NTP result and write 1970 or a stale value. It now exits early without a network, opens the socket once, applies the offset *before* `update()`, keeps the current time on a failed sync, and ignores implausible epochs (< 1600000000). `wg.cpp` no longer forces Japan Standard Time via `configTime(9*60*60, …)`; it uses the configured offset. The nonexistent `UTC+0.5 (Tehran)` entry was removed and the missing `UTC-3.5 (Newfoundland)` added.
   - **nRF24 channel hopping:** `updateBLEJammer()` was defined but never called, so `HOP_ADV` / `HOP_ALL` sat on one frequency. The Jammer menu and Death Sweep now pump it and show the real channel and elapsed time.
+  - **nRF24 power profile (capacitor-less support):** `NRF24 > Power: Capacitor ok / No capacitor`. A PA+LNA module with no decoupling capacitor used to collapse the 3V3 rail and reset the board mid-TX. The new profile drops to `PA_LOW`, widens the hop spacing, adds an 8 ms settle and re-inits the radio every 2 s if it falls off the SPI bus. The menu asks once on first entry and persists the answer to `/bruce.conf`. Serial CLI: `evo_nrf [status|cap|nocap]`. Details: [docs/NRF24-WIRING.md](docs/NRF24-WIRING.md).
+  - **Physical pin-layout documentation:** Real module-side pin order for nRF24 (2×4, Nordic reference `J1` order), CC1101 (two variants), PN532 (three variants) and SD-card readers, plus pin-1 identification (square pad / continuity / diode test) and a warning about incorrect community diagrams.
   - **Fake-success cleanup:** WhisperPair, FastPair, PIN brute-force, Auth Bypass, Jam & Connect, Advertising Spam, Audio and HFP now report only the real return value. Every `displaySuccess` call under the WiFi modules was audited; all of them depend on a real operation result.
 - **v0.1 — StickS3 stability baseline:**
 
@@ -222,7 +226,7 @@ All external SPI modules share **`SCK = G5`, `MISO = G4`, `MOSI = G6`**. Full Ha
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **microSD Card** | `5` | `4` | `6` | `7` | - | SD Card CS is **`G7`** |
 | **CC1101** | `5` | `4` | `6` | `2` | `3` (`GDO0`) | `GDO2` unconnected (`NC`) |
-| **nRF24L01+PA+LNA** | `5` | `4` | `6` | `8` (`CSN`) | `1` (`CE`) | Add a **`10-47 µF`** capacitor across `VCC-GND` (Bruce Wiki's `G7` pin note is incorrect) |
+| **nRF24L01+PA+LNA** | `5` | `4` | `6` | `8` (`CSN`) | `1` (`CE`) | Add a **`10-47 µF`** capacitor across `VCC-GND` (Bruce Wiki's `G7` pin note is incorrect). **No capacitor?** Use `NRF24 > Power: No capacitor` — see [docs/NRF24-WIRING.md](docs/NRF24-WIRING.md) |
 | **PN532 (SPI / I2C)** | `5` | `4` | `6` | `43` | - | Grove I2C mode uses `SDA=G9, SCL=G10` |
 
 ### 6. Quick Start: Backup, Build, and Flash

@@ -12,6 +12,10 @@ Bu rehber, **M5StickS3** (`ESP32-S3-PICO-1-N8R8`) kartı üzerinde **BruceEvolut
 - IR: TX `G46`, RX `G42`. Buttons: `SEL=G11`, `DW=G12`. USB: `D-=G19`, `D+=G20`.
 - Never drive `G26..G37` (flash/PSRAM) or the display/USB pins; power external modules from the correct rail and add a 10-47 µF capacitor across nRF24 VCC/GND.
 - **nRF24L01+ wiring (Hat2 pin numbers):** `GND`→1, `VCC`(3V3)→13, `SCK`→2, `MISO`→4, `MOSI`→6, `CSN`(G8)→9, `CE`(G1)→7, `IRQ` left open. Solder the capacitor directly across the module's VCC/GND legs, keep every wire under 10 cm, and never power it from `EXT_5V`/`5V_IN` — the module is 3.3 V only and burns on 5 V.
+- **nRF24 module header (physical, antenna up):** row1 `1 GND | 2 VCC`, row2 `3 CE | 4 CSN`, row3 `5 SCK | 6 MOSI`, row4 `7 MISO | 8 IRQ` — the Nordic reference-module `J1` order. Pin 1 is the square pad and also the only pin with continuity to the metal shield.
+- **CC1101 has two physical variants:** a single-row 8-pin DIP (`GND, VCC, GDO0, CSN, SCK, MOSI, MISO, GDO2`) and a 2×4 (`VCC/GND, MOSI/CLK, MISO/GDO2, GDO0/CSN`). Always follow the silk-screen labels, never the position.
+- **v0.2 power profile:** `NRF24 > Power: Capacitor ok | No capacitor`. With no capacitor the firmware drops to `RF24_PA_LOW`, widens the hop spacing and re-inits the radio automatically if it drops off the SPI bus mid-TX. Ask once on first menu entry and persists to `/bruce.conf`.
+- **Verify pin 1 on every module** with the square solder pad, a continuity test to the metal shield (`GND`) or a diode test for `VCC` before applying power.
 - Full pin tables, Hat2-Bus pinout and per-module wiring follow in Turkish.
 
 ---
@@ -75,6 +79,33 @@ StickS3 üzerinde **SD Kart, CC1101, nRF24L01 ve PN532 (SPI)** aynı ana SPI hat
 | `GDO0` | `G3` | 16 | RX/TX veri ve kesme pini |
 | `GDO2` | Boş | - | Bruce varsayılanında kullanılmaz |
 
+#### Modülün kendi üzerindeki fiziksel pin dizilimi
+
+CC1101 modülleri **tek tip değildir**; piyasada iki farklı fiziksel dizilim var ve ikisi de aynı elektriksel bağlantıyı kullanır. Elindeki kartın hangisi olduğunu **pin sayısından** anlarsın.
+
+**Varyant 1 — 8 pin tek sıra (DIP), en yaygın.** Ebyte `E07-M1101D` ve çoğu SMA konnektörlü kart bu dizilimi kullanır. Anten konnektörü üstte, pinler altta tek sıra:
+
+| Pin No | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Sinyal | `GND` | `VCC` | `GDO0` | `CSN` | `SCK` | `MOSI` | `MISO` | `GDO2` |
+
+**Varyant 2 — 2×4 çift sıra (küçük mavi kart).** Pinler kartın alt kenarında 4+4 dizilir:
+
+| Konum | Sol sütun | Sağ sütun |
+| :--- | :--- | :--- |
+| **1. sıra** | `VCC` | `GND` |
+| **2. sıra** | `MOSI` | `CLK` (`SCK`) |
+| **3. sıra** | `MISO` | `GDO2` |
+| **4. sıra** | `GDO0` | `CSN` |
+
+> **Kural:** İki varyantın pin numaraları farklıdır. **Körlemesine pozisyona göre bağlama** — kartın üzerindeki ipek baskı etiketleri (`VCC`, `GND`, `CSN`, `GDO0` …) oku ve ona göre bağla. Etiket okunmuyorsa aşağıdaki multimetre testiyle `GND` ve `VCC`'yi kesinleştir.
+
+**Pin 1'i kesin olarak bulma (her iki varyant):**
+
+1. **Kare lehim pedi:** Pin 1'in pedi kare, diğerleri yuvarlak/dikdörtgendir.
+2. **Multimetre süreklilik testi:** Kart kapalıyken modülün metal ekranına bir prob, pinlere diğer probu değdir. Süreklilik veren pin `GND`'dir.
+3. **Diyot testi (`VCC` doğrulama):** `GND`'yi bulduktan sonra kırmızı probu `GND`'ye, siyah probu aday pinlere değdir. `VCC` pini tipik olarak ~0.4–0.7 V diyot düşümü gösterir (ESD diyotu üzerinden). Bu test yanlış `VCC` bağlamayı eler.
+
 Menü doğrulama: `RF > Config > RF Module > CC1101` seçili olmalıdır.
 
 ### B. nRF24L01+PA+LNA (2.4 GHz Spectrum / MouseJack / Jammer)
@@ -95,6 +126,33 @@ Harici antenli **`nRF24L01+PA+LNA`** modelini kullan; anteni olmayan çıplak PC
 | `CSN` | `G8` | **9** | nRF24 Chip Select |
 | `CE` | `G1` | **7** | Chip Enable |
 | `IRQ` | Boş | — | Bağlanmaz (Bruce kullanmaz) |
+
+#### Modülün kendi üzerindeki fiziksel pin dizilimi
+
+Bu tablo, modülü ** anten yukarıda, pinler sana dönük** şekilde tutarken geçerlidir. Pin numaralandırması Nordic'in resmî `nRF24L01+ Reference Module` dokümanındaki `J1` konnektör tablosuyla birebir aynıdır:
+
+| Konum | Sol sütun | Sağ sütun |
+| :--- | :--- | :--- |
+| **1. sıra (antene en yakın)** | **1** `GND` | **2** `VCC` |
+| **2. sıra** | **3** `CE` | **4** `CSN` |
+| **3. sıra** | **5** `SCK` | **6** `MOSI` |
+| **4. sıra (antenden en uzak)** | **7** `MISO` | **8** `IRQ` |
+
+```
+        ┌─── anten / PCB kenarı ───┐
+             1 GND    2 VCC
+             3 CE     4 CSN
+             5 SCK    6 MOSI
+             7 MISO   8 IRQ
+        └─── alt kenar ───────────┘
+```
+
+**Pin 1'i kesin olarak bulmanın iki yolu:**
+
+1. **Kare lehim pedi:** Pin 1'in (`GND`) lehim pedi dikdörtgen değil **kare**dir. Diğer 7 ped yuvarlak/dikdörtgendir. Antene en yakın sıradaki *sol* pindir.
+2. **Multimetre süreklilik testi:** Cihaz kapalıyken modülün metal ekranına (veya antenin dış metaline) bir prob, pinlere diğer probu değdir. Süreklilik veren pin **`GND`** = pin 1'dir. Bu test yanlış bağlantıyı kesin olarak eler.
+
+> **Yaygın yanlış:** Bazı topluluk görselleri pinleri `GND, VCC, SCK, MISO, MOSI, CSN, CE, IRQ` gibi işlev sırasına göre dizer. Bu **fiziksel dizilim değildir** ve `VCC` ile `GND`'yi ters bağlamana yol açar. Fiziksel sıra yukarıdaki tablodur.
 
 #### Bağlantı şeması
 
@@ -133,6 +191,32 @@ Harici antenli `PA+LNA` modüller TX anında ani akım çeker. Besleme pinlerine
 - TX sırasında brownout reset (cihaz kendini yeniden başlatır)
 
 Elektrolitik kullanıyorsan **kısa bacak (−) → GND, uzun bacak (+) → VCC**. Seramik kondansatörde polarite yoktur ve tepki hızı daha iyidir; **10 µF seramik** en pratik çözümdür.
+
+#### Kapasitörsüz kullanım: `Power profile` (v0.2)
+
+**Kapasitörün yoksa modülü yine de çalıştırabilirsin.** BruceEvolution v0.2, nRF24 menüsüne bir **güç profili** ekler:
+
+```
+NRF24 > Power: Capacitor ok      ← varsayılan, tam güç
+NRF24 > Power: No capacitor      ← kapasitörsüz mod
+```
+
+Modül menüsünü **ilk kez** açtığında cihaz sana tek seferlik bir soru sorar ve cevabı `/bruce.conf` içine kaydeder; bir daha sormaz.
+
+| | `Capacitor ok` | `No capacitor` |
+| :--- | :--- | :--- |
+| TX gücü | `RF24_PA_MAX` (~+20 dBm PA+LNA ile) | `RF24_PA_LOW` (~+5 dBm) |
+| Kanal bekleme (jammer) | 1 ms (tam hız) | 6 ms (rail toparlanması) |
+| BLE hop aralığı | 100 ms | 180 ms |
+| Taşıyıcı açılışında settle | yok | 8 ms |
+| Menzil | ~100 m+ | ~5–15 m |
+| Brownout riski | kapasitör varsa yok | minimuma indirilir |
+
+**Nasıl çalışır (teknik):** PA+LNA yükselteci TX anında tepe akım çeker. Kapasitör bu darbeyi emer; yoksa 3V3 rayı çöker ve ESP32 brownout reset atar. `No capacitor` profili darbe genliğini düşürür (PA_LOW), darbeler arasını açar (dwell/hop gecikmesi) ve ilk taşıyıcıyı yavaş başlatır. Ayrıca **otomatik kurtarma** devrede: modül TX sırasında SPI hattından düşerse jammer döngüsü 2 saniyede bir `isChipConnected()` kontrolü yapar ve `nrf24RecoverAfterBrownout()` ile radyoyu yeniden başlatır — senin müdahalen gerekmez.
+
+Doğrulama: `NRF24 > NRF Jammer` ekranında `POWER: Low (no cap)` satırı görünür.
+
+> **Not:** Bu profil bir *geçici çözümdür*, kalıcı çözüm değil. Kararlı tam güç için 10 µF seramik kondansatör hâlâ önerilir. Profil, kapasitörünü henüz edinmemiş veya lehimleyemeyen kullanıcıların cihazı hiç kullanamaması yerine düşük güçle çalıştırmasını sağlar.
 
 #### Kablo ve parazit kuralları
 
@@ -177,6 +261,19 @@ SD kart, CC1101, nRF24 ve PN532 **aynı SPI hattını** (`G5`/`G4`/`G6`) paylaş
 
 Aynı SPI hattında birden fazla modül varken uzun veya gevşek jumper kablolar MISO hattında parazit yaratır. Kabloları 10 cm altında tut.
 
+#### SD kart modülünün fiziksel pin dizilimi
+
+SD kart okuyucuların çoğu **6 pin tek sıra** kullanır. İki yaygın sıra vardır ve **ikisi de aynı sinyalleri taşır**, sadece dizilim farklıdır:
+
+| Varyant | Pin sırası (1 → 6) |
+| :--- | :--- |
+| **Yaygın (Catalex/LC Studio)** | `GND`, `VCC` (`3V3`), `MOSI`, `MISO`, `SCK`, `CS` |
+| **Bazı klonlar** | `CS`, `SCK`, `MOSI`, `MISO`, `GND`, `VCC` |
+
+> **Kural:** SD okuyucularda da etiketi oku. Etiket yoksa `VCC`–`GND` arasını multimetre ile bul, sonra kalan 4 pini etikete göre bağla. **`VCC`/`GND` ters bağlarsan kart ve SD okuyucu yanar.**
+
+**3.3V zorunlu:** SD kartlar 3.3V ile çalışır. `EXT_5V` (Hat2 pin 3) veya `5V_IN` (pin 15) **kullanma**; seviye dönüştürücüsüz 5V, SD kartı kalıcı olarak bozar.
+
 ### D. PN532 NFC/RFID (I2C veya SPI)
 
 PN532 kartının üzerindeki DIP switch konumuna göre iki bağlantı seçeneğin var:
@@ -192,6 +289,28 @@ PN532 kartının üzerindeki DIP switch konumuna göre iki bağlantı seçeneği
 - Menü: `RFID > Config > RFID Module > PN532-SPI`.
 
 > Not: `G43` aynı zamanda `UART TX` piniyle paylaşılır. PN532-SPI kullanırken harici UART modülü bağlama ve `Config > Dev Mode > Serial use UART` modunu açma.
+
+#### PN532 kartının fiziksel pin dizilimi
+
+PN532 **en çok karıştırılan modüldür** çünkü piyasada en az üç farklı başlık düzeni var ve hiçbiri diğerine benzemez. **Pozisyona göre değil, ipek baskı etiketine göre bağla.**
+
+**Varyant 1 — Kırmızı V3 kart, 2×5 başlık (en yaygın).** Kartın üst kenarında 10 pin, 2 sıra:
+
+| Konum | Sol sütun | Sağ sütun |
+| :--- | :--- | :--- |
+| **1. sıra** | `SCK` | `MISO` |
+| **2. sıra** | `MOSI` | `SS` |
+| **3. sıra** | `VCC` | `GND` |
+| **4. sıra** | `IRQ` | `RSTO` |
+| **5. sıra** | `SDA` | `SCL` |
+
+**Varyant 2 — Adafruit/ShillehTek tarzı.** Tek sıra 8 pin, sıra: `SCK, MISO, MOSI, SS, VCC, GND, IRQ, RSTO`.
+
+**Varyant 3 — Sadece I2C başlığı olan küçük kart.** 4 pin: `VCC, GND, SDA, SCL` (bazı kartlarda `SDA`=`SDA/RX`, `SCL`=`SCL/TX`).
+
+> **Kritik:** `VCC` ve `GND`'yi ters bağlamak PN532'yi yakar. Kartın üzerindeki etiketi okuyamıyorsan **bağlamadan önce** multimetre ile `GND`'yi doğrula (metal ekran veya anten bobini ile süreklilik veren pin).
+
+**Modül seçiminde dikkat:** Klon PN532 kartlarında DIP switch yerine **lehim jumper** olabilir. I2C moduna geçmek için `SEL0=1, SEL1=0` konumunu jumper ile kurman gerekir.
 
 ### E. GPS Modülü (Grove UART)
 
@@ -218,6 +337,18 @@ Menü doğrulama: `GPS > Config > Baudrate` (genelde `9600` veya `115200`).
    - `G47..G48`: Dahili `sys_i2c` (PMIC, ses codec, IMU)
    BruceEvolution v0.2'de bu pinler Wire Tools seçim listelerinden çıkarılmıştır.
 5. **OneWire / iButton Pin Uyarısı:** Varsayılan iButton pinini `G0` bırakma (`G0` boot/PMIC hattıdır). Kullanacaksan `G9` veya `G10` gibi serbest bir pine ata.
+
+### Pin 1'i her modülde kesin bulma
+
+Her modül kartında **pin 1** bir şekilde işaretlidir. Aşağıdaki üç yöntem, hangi modül olursa olsun yanlış bağlantıyı eler:
+
+| Yöntem | Nasıl yapılır | Ne söyler |
+| :--- | :--- | :--- |
+| **Kare ped** | Kartın lehim tarafına bak. Pedlerden biri **kare**, diğerleri yuvarlak/dikdörtgen. | Kare ped = pin 1 |
+| **Süreklilik testi** | Multimetre süreklilik modunda: bir prob modülün metal ekranına/anten konnektörüne, diğeri aday pinlere. | Süreklilik veren pin = `GND` |
+| **Diyot testi** | Multimetre diyot modunda: kırmızı prob `GND`'ye, siyah prob aday pinlere. | ~0.4–0.7 V düşüm = `VCC` (ESD diyotu) |
+
+> **Altın kural:** Bağlamadan önce **her zaman** ipek baskı etiketleri oku (`VCC`, `GND`, `CSN`, `SCK` …). Pozisyona göre bağlama; etiket okunmuyorsa yukarıdaki testi yap. Piyasada aynı modülün farklı fiziksel dizilimli varyantları satılıyor ve yanlış `VCC/GND` bağlamak modülü kalıcı olarak yakar.
 
 ---
 

@@ -21,4 +21,35 @@ NRF24_MODE nrf_setMode();
 bool nrf_start(NRF24_MODE mode);
 
 void nrf_info();
+
+// --- Power stability profile -------------------------------------------------
+// Pulse current is what kills a PA+LNA module: at TX the amp draws a spike that
+// a decoupling capacitor is supposed to absorb. Without the capacitor the spike
+// collapses the 3V3 rail, the ESP32 browns out and the board reboots mid-attack.
+// The profile below trades transmit power and hop speed for a stable rail, so a
+// module with no capacitor still works — just with less range.
+//
+// All three helpers read bruceConfig.nrf24PowerProfile, so every NRF24 feature
+// (jammer, spectrum, Death Sweep) reacts to the same setting.
+// BruceEvolution only; the stock environment builds without these symbols.
+
+#ifdef BRUCE_EVOLUTION
+// True when the user selected the no-capacitor (low-sag) profile.
+bool nrf24LowSagMode();
+
+// Transmit power level that matches the profile.
+rf24_pa_dbm_e nrf24PowerLevel();
+
+// Milliseconds to dwell on a channel before hopping. The low-sag profile waits
+// longer so the rail can recover between bursts instead of stacking spikes.
+uint16_t nrf24HopDwellMs();
+
+// Small settling delay after enabling the carrier, before the first hop.
+void nrf24BeginCarrier(uint8_t channel);
+
+// Called when a TX-time reset is suspected (module vanished after a burst).
+// Returns true when the radio came back and the caller may continue.
+bool nrf24RecoverAfterBrownout();
+#endif
+
 #endif

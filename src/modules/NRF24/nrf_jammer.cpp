@@ -97,8 +97,13 @@ void nrf_jammer() {
         unsigned long jamStartMs = millis();
         uint8_t shuffled_idx[124];
         if (CHECK_NRF_SPI(mode)) {
+#ifdef BRUCE_EVOLUTION
+            NRFradio.setPALevel(nrf24PowerLevel());
+            nrf24BeginCarrier(50);
+#else
             NRFradio.setPALevel(RF24_PA_MAX);
             NRFradio.startConstCarrier(RF24_PA_MAX, 50);
+#endif
             NRFradio.setAddressWidth(5);
             NRFradio.setPayloadSize(2);
             if (!NRFradio.setDataRate(RF24_2MBPS)) {
@@ -149,6 +154,9 @@ void nrf_jammer() {
                 _modeName = _modeName.substring(0, 13);
                 padprintln("MODE : " + _modeName);
                 padprintln("HOP  : " + String(hopping_mode == 0 ? "Sequential " : "FHSS        "));
+#ifdef BRUCE_EVOLUTION
+                padprintln("POWER: " + String(nrf24LowSagMode() ? "Low (no cap)" : "Max (cap ok)"));
+#endif
                 padprintln("");
                 padprintln("> Switch Mode: Next/Prev");
                 padprintln("> Hop Mode: Sel");
@@ -180,7 +188,28 @@ void nrf_jammer() {
             } else {
                 ch_idx = hopIndex;
             }
-            if (CHECK_NRF_SPI(mode)) { NRFradio.setChannel(modes[modeIndex].channels[ch_idx]); }
+            if (CHECK_NRF_SPI(mode)) {
+                NRFradio.setChannel(modes[modeIndex].channels[ch_idx]);
+#ifdef BRUCE_EVOLUTION
+                // Low-sag mode paces the hops so the rail recovers between
+                // bursts; the default profile keeps the original full-speed hop.
+                uint16_t dwell = nrf24HopDwellMs();
+                if (dwell > 1) vTaskDelay(pdMS_TO_TICKS(dwell));
+
+                // A PA+LNA module without a capacitor can drop off the SPI bus
+                // when a TX burst sags the rail. Detect it and re-init once per
+                // 2 s instead of jamming a dead radio until the user notices.
+                static unsigned long lastRecoverMs = 0;
+                if (millis() - lastRecoverMs > 2000) {
+                    lastRecoverMs = millis();
+                    if (!NRFradio.isChipConnected() && nrf24RecoverAfterBrownout()) {
+                        NRFradio.setPALevel(nrf24PowerLevel());
+                        nrf24BeginCarrier(modes[modeIndex].channels[ch_idx]);
+                        redraw = true;
+                    }
+                }
+#endif
+            }
 
             if (check(NextPress)) {
                 modeIndex++;

@@ -3,6 +3,12 @@
 
 #include <MenuItemInterface.h>
 
+#ifdef BRUCE_EVOLUTION
+// Power-stability profile picker (capacitor fitted vs. no capacitor).
+// Declared as a free function so the menu lambda can call it.
+void nrf24PowerProfileMenu();
+#endif
+
 class NRF24Menu : public MenuItemInterface {
 public:
     NRF24Menu() : MenuItemInterface("NRF24") {}

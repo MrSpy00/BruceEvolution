@@ -6,6 +6,41 @@ RF24 NRFradio(bruceConfigPins.NRF24_bus.io0, bruceConfigPins.NRF24_bus.cs);
 HardwareSerial NRFSerial = HardwareSerial(2); // Uses UART2 for External NRF's
 SPIClass *NRFSPI;
 
+#ifdef BRUCE_EVOLUTION
+// Power-stability profile. BruceEvolution only: the stock environment keeps its
+// original full-power, full-speed NRF24 behaviour.
+
+bool nrf24LowSagMode() { return bruceConfig.nrf24PowerProfile == 1; }
+
+rf24_pa_dbm_e nrf24PowerLevel() {
+    // PA_MAX is ~+20 dBm through the PA+LNA amp and the biggest current spike.
+    // PA_LOW is roughly +5 dBm: still usable at short range, a fraction of the
+    // pulse current, which is exactly the trade a capacitor-less module needs.
+    return nrf24LowSagMode() ? RF24_PA_LOW : RF24_PA_MAX;
+}
+
+uint16_t nrf24HopDwellMs() {
+    // Default hopping is as fast as the loop allows. In low-sag mode the radio
+    // spreads its bursts out so the 3V3 rail can recover in between.
+    return nrf24LowSagMode() ? 6 : 1;
+}
+
+void nrf24BeginCarrier(uint8_t channel) {
+    NRFradio.startConstCarrier(nrf24PowerLevel(), channel);
+    // Give the supply a moment to settle before the first hop, otherwise the
+    // very first burst is the one that trips the brownout detector.
+    if (nrf24LowSagMode()) delay(8);
+}
+
+bool nrf24RecoverAfterBrownout() {
+    // A reset during TX leaves the radio unconfigured. Re-running the full init
+    // is the only reliable way back; the caller aborts if even that fails.
+    NRFradio.stopConstCarrier();
+    delay(30);
+    return nrf_start(nrf_setMode());
+}
+#endif
+
 void nrf_info() {
     tft.fillScreen(bruceConfig.bgColor);
     tft.setTextSize(FM);

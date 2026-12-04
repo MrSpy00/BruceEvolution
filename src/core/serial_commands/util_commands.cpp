@@ -10,6 +10,7 @@
 #ifdef BRUCE_EVOLUTION
 #include "modules/custom/evo_diag.h"
 #include "modules/ble/ble_death.h"
+#include "modules/NRF24/nrf_common.h"
 #endif
 #include <globals.h>
 
@@ -429,6 +430,41 @@ uint32_t evoMemCallback(cmd *c) {
     return true;
 }
 
+// Reads or sets the nRF24 power profile from the serial CLI. The on-screen menu
+// covers the normal path; this exists so the setting can be scripted, verified
+// and recovered without navigating the two-button UI.
+uint32_t evoNrfCallback(cmd *c) {
+    Command cmd(c);
+    String arg = cmd.getArgument("profile").getValue();
+    arg.trim();
+    arg.toLowerCase();
+
+    if (arg.isEmpty() || arg == "status") {
+        serialDevice->println(
+            String("nrf24 profile: ") + (bruceConfig.nrf24PowerProfile == 1 ? "no-capacitor" : "capacitor")
+        );
+        serialDevice->println(
+            String("pa=") + (nrf24LowSagMode() ? "LOW" : "MAX") +
+            " hop=" + String(nrf24HopDwellMs()) + "ms"
+        );
+        return true;
+    }
+
+    if (arg == "cap" || arg == "capacitor" || arg == "0") {
+        bruceConfig.setNrf24PowerProfile(0);
+        serialDevice->println("nrf24 profile: capacitor (PA_MAX)");
+        return true;
+    }
+    if (arg == "nocap" || arg == "no-capacitor" || arg == "1") {
+        bruceConfig.setNrf24PowerProfile(1);
+        serialDevice->println("nrf24 profile: no-capacitor (PA_LOW, safer on a sagging rail)");
+        return true;
+    }
+
+    serialDevice->println("usage: evo_nrf [status|cap|nocap]");
+    return false;
+}
+
 uint32_t evoBleScanCallback(cmd *c) {
     Command cmd(c);
     int seconds = cmd.getArgument("seconds").getValue().toInt();
@@ -474,6 +510,8 @@ void createUtilCommands(SimpleCLI *cli) {
     cli->addCommand("free", freeCallback);
 #ifdef BRUCE_EVOLUTION
     cli->addCommand("evo_mem", evoMemCallback);
+    Command evoNrf = cli->addCommand("evo_nrf", evoNrfCallback);
+    evoNrf.addPosArg("profile", "status");
     Command evoBleScan = cli->addCommand("evo_ble_scan", evoBleScanCallback);
     evoBleScan.addPosArg("seconds", "5");
     Command evoBleDeath = cli->addCommand("evo_ble_death", evoBleDeathCallback);
