@@ -4,7 +4,8 @@
 
 **M5StickS3 (ESP32-S3-PICO-1-N8R8) için kararlı, tam özellikli ve kaynak koddan derlenen Bruce Firmware dağıtımı**
 
-[![Release: v0.1](https://img.shields.io/badge/Release-v0.1-brightgreen.svg)](https://github.com/MrSpy00/BruceEvolution/releases/tag/v0.1)
+[![Release: v0.2](https://img.shields.io/badge/Release-v0.2-brightgreen.svg)](https://github.com/MrSpy00/BruceEvolution/releases/latest)
+[![Web Flasher](https://img.shields.io/badge/Flash%20instantly-aegisFlasher-8b5cf6.svg)](https://www.everythinghub.com.tr/tools/aegisflasher?flash=https%3A%2F%2Fgithub.com%2FMrSpy00%2FBruceEvolution%2Freleases%2Flatest%2Fdownload%2FBruceEvolution-m5stack-sticks3.bin&offset=0x0&erase=1)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](LICENSE)
 [![Upstream: BruceDevices/firmware v1.17](https://img.shields.io/badge/Upstream-Bruce%20v1.17-red.svg)](https://github.com/BruceDevices/firmware/releases/tag/1.17)
 [![Platform: ESP32-S3](https://img.shields.io/badge/Target-M5StickS3%20(8MB%20Flash%20%2F%208MB%20OPI%20PSRAM)-007acc.svg)](boards/m5stack-sticks3/m5stack-sticks3.ini)
@@ -20,6 +21,8 @@
 </p>
 
 **aegisSoft** ([aegissoft.com.tr](https://aegissoft.com.tr)) · **MrSpy00** ([github.com/MrSpy00/BruceEvolution](https://github.com/MrSpy00/BruceEvolution))
+
+**⚡ Tarayıcıdan flashla / Flash from your browser:** [aegisFlasher — BruceEvolution](https://www.everythinghub.com.tr/tools/aegisflasher?flash=https%3A%2F%2Fgithub.com%2FMrSpy00%2FBruceEvolution%2Freleases%2Flatest%2Fdownload%2FBruceEvolution-m5stack-sticks3.bin&offset=0x0&erase=1)
 
 </div>
 
@@ -49,9 +52,21 @@
 
 M5Launcher kataloğundaki `Apead` kaydı (`Bruce 1.16.1-m5stack-sticks3`) upstream **1.16.1** sürüm notlarını ve resmi `Bruce-m5stack-sticks3.bin` dosya adını taşır; indirme captcha ile korunduğu için ikili byte düzeyinde doğrulanmamıştır. BruceEvolution, hazır bir 1.16.1 imajını yamamak yerine doğrudan resmi **v1.17** kaynak kodundan derlenir; bu sayede en güncel radyo/protokol düzeltmeleri, derleme zamanı bayrak kontrolü, temiz yama yönetimi ve modüler geliştirme esnekliği korunur.
 
-### 2. BruceEvolution v0.1 Özellikleri ve Düzeltmeleri
+### 2. BruceEvolution v0.2 Özellikleri ve Düzeltmeleri
 
 Stok `[env:m5stack-sticks3]` ortamı karşılaştırma referansı olarak tamamen dokunulmadan korunur; tüm BruceEvolution iyileştirmeleri `#ifdef BRUCE_EVOLUTION` koruması, StickS3 kararlılık düzeltmeleri ve seçici `dev` dalı yamaları ile uygulanır (tam liste için [BUGS-AND-OPTIMIZATIONS.md](docs/BUGS-AND-OPTIMIZATIONS.md)):
+
+- **v0.2 — BLE doğruluk ve yeni saldırı modülü:**
+  - **BLE Death Attack (yeni):** Bluetooth menüsünde tek tuşla erişilen bağımsız modül. `Sweep` (nRF24 ile 37/38/39 reklam kanallarında atlamalı taşıyıcı), `Link Drop` (bağlan → 120 ms tut → düşür), `Flood` (seri bağlantı denemesi) ve `Mass` (taramadaki tüm cihazlara drop + flood). Süre 10/20/30/60 s seçilebilir; rapor yalnızca radyonun gerçekten yaptığını yazar. Seri CLI: `evo_ble_death sweep|drop|flood|mass [saniye]`.
+  - **Tarama kapsamı (kök neden):** Eski kod aktif + pasif iki ayrı `getResults(duration, false)` çağrısı yapıyordu; NimBLE 2.5.1'de bu çağrı her seferinde `clearResults()` çalıştırdığı için ikinci tarama birincinin tüm sonuçlarını siliyordu. Tek kesintisiz aktif taramaya geçildi, `setMaxResults(0xFF)` ve `SCAN_INT=100` / `SCAN_WINDOW=99` duty cycle uygulandı. Ölçüm: aynı odada 2–3 cihazdan **5–6 cihaza**.
+  - **Canlı tarama sayacı:** `Scanning 4s left — 7 found` biçiminde 200 ms'de bir güncellenen geri sayım; cihaz sayısı tarama sürerken canlı artar.
+  - **İsim / MAC tutarlılığı:** `ScannerData` anlık görüntü önbelleği artık `dataVersion` ile doğrulanıyor (eskiden 1 saniye "taze" sayılıyordu ve sonradan çözülen isim ekrana hiç ulaşmıyordu). `bleResolveGattIdentity()` başarısız bağlantıda istemciyi silip yeniden oluşturuyor, standart servisler boşsa tüm servis listesini tarıyor ve model adını isim olarak kullanıyor. Reklam etiketi artık servis UUID'lerinden de türetiliyor (A2DP/HFP → Audio/Headset, HID 0x1812, 0x180F → Sensor).
+  - **BLE Scan menüsü de GATT çözer:** Reklamda isim yayınlamayan cihazlar için Bağımsız `BLE Scan` menüsünde de GATT üzerinden isim okunur; artık çıplak MAC listelenmiyor.
+  - **BLE adres tipi koruması:** `DeviceInfo` → `SelectedDevice` → `NimBLEAddress` zinciri boyunca `addressType` taşınır; rastgele (resolvable) adresli cihazlara PUBLIC zorlanması kaldırıldı.
+  - **Saat / UTC:** `updateClockTimezone()` NTP hatasını yok sayıp saati 1970'e veya bayat değere çekiyordu; artık ağ yoksa erken çıkar, `begin()` yalnızca bir kez açılır, offset `update()` öncesi uygulanır, başarısız senkronda mevcut saat korunur ve makul olmayan epoch (`< 1600000000`) yok sayılır. `wg.cpp` saat dilimini zorla Japonya'ya (JST) çeken `configTime(9*60*60, …)` çağrısı kullanıcı offsetine çevrildi. Zaman dilimi tablosundaki olmayan `UTC+0.5 (Tehran)` girdisi kaldırıldı, eksik `UTC-3.5 (Newfoundland)` eklendi.
+  - **nRF24 kanal atlama:** `updateBLEJammer()` tanımlıydı ama hiçbir yerden çağrılmıyordu; yani `HOP_ADV` / `HOP_ALL` modları tek frekansta kalıyordu. Jammer menüsü ve Death Sweep artık her turda çağırır, ekranda gerçek kanal ve süre gösterilir.
+  - **Sahte "success" temizliği:** WhisperPair, FastPair, PIN brute-force, Auth Bypass, Jam & Connect, Advertising Spam, Audio ve HFP sonuçları artık yalnızca gerçek dönüş değerine göre raporlanır. WiFi modüllerindeki tüm `displaySuccess` çağrıları denetlendi; hepsi gerçek işlem sonucuna bağlı.
+- **v0.1 — StickS3 kararlılık temeli:**
 
 - **Yukarı Akış (`dev`) StickS3 Düzeltmeleri (Cherry-Pick):**
   - **PR #3082 (`1c8b2d8d`):** Paylaşılan SPI veriyolunda SD kart zaman aşımı sonrası kurtarılamayan kilitlenme düzeltmesi, CS bırakılırken `MISO` serbest bırakma için `0xFF` saat darbesi ve `USBSerial::vprintf` yığın işaretçisi hatasının giderilmesi.
@@ -68,27 +83,32 @@ Stok `[env:m5stack-sticks3]` ortamı karşılaştırma referansı olarak tamamen
   - **Dahili DRAM Tasarrufu:** `src/modules/wifi/deauther.cpp` içindeki `oui_list` tablosu `.dram0.bss` yerine Flash `.rodata` üzerine alındı.
 - **Özel Modül İskeleti ve Telemetri:** `src/modules/custom/` (`evo_diag.h`/`.cpp`), açılışta bellek özeti ve Seri CLI'da `evo_mem` komutu, `240x135` ekrana uygun minimal `BruceEvo` / `0.1` açılış ekranı.
 
-### 3. Derleme Profilleri ve Yayın Dosyaları (`v0.1`)
+### 3. Derleme Profilleri ve Yayın Dosyaları (`v0.2`)
 
-| Ortam (`pio run -e ...`) | Yayın İkili Dosyası | Sürüm | Özellik Kapsamı |
+| Ortam (`pio run -e ...`) | Yayın İkili Dosyası (sabit ad) | Sürüm | Özellik Kapsamı |
 | :--- | :--- | :--- | :--- |
-| `m5stack-sticks3` | `Bruce-m5stack-sticks3.bin` | `dev` | Stok Bruce v1.17 referansı (dokunulmamış) |
-| `m5stack-sticks3-evolution` | `BruceEvolution-v0.1-m5stack-sticks3.bin` (`Bruce-m5stack-sticks3-evolution.bin`) | `0.1` | **Tam özellikli** (WiFi, NimBLE, CC1101, nRF24, IR, Spectrum, WebUI, BadUSB, ESP-NOW, GPS, `ESP32-PsRamFS`, `mquickjs`, ES8311 Hoparlör+Mikrofon, NFC/RFID, WireGuard, LibSSH) + tüm Evolution yamaları |
-| `m5stack-sticks3-evolution-lite` | `BruceEvolution-v0.1-m5stack-sticks3-lite.bin` (`Bruce-m5stack-sticks3-evolution-lite.bin`) | `0.1` | **Hafif (`LITE_VERSION=1`)**: `[env_light]` kütüphane seti + `M5Unified` + mikrofon/FFT + CC1101 + nRF24 + BLE + WiFi + WebUI (M5Launcher `bruce1` yuvasına uyumlu) |
+| `m5stack-sticks3` | — (yalnızca referans) | `dev` | Stok Bruce v1.17 referansı (dokunulmamış, dağıtılmaz) |
+| `m5stack-sticks3-evolution` | `BruceEvolution-m5stack-sticks3.bin` (`Bruce-m5stack-sticks3-evolution.bin`) | `0.2` | **Tam özellikli** (WiFi, NimBLE, CC1101, nRF24, IR, Spectrum, WebUI, BadUSB, ESP-NOW, GPS, `ESP32-PsRamFS`, `mquickjs`, ES8311 Hoparlör+Mikrofon, NFC/RFID, WireGuard, LibSSH) + tüm Evolution yamaları + BLE Death Attack |
+| `m5stack-sticks3-evolution-lite` | `BruceEvolution-m5stack-sticks3-lite.bin` (`Bruce-m5stack-sticks3-evolution-lite.bin`) | `0.2` | **Hafif (`LITE_VERSION=1`)**: `[env_light]` kütüphane seti + `M5Unified` + mikrofon/FFT + CC1101 + nRF24 + BLE + WiFi + WebUI (M5Launcher `bruce1` yuvasına uyumlu) |
 
-### 4. Doğrulanmış `v0.1` Derleme Ölçümleri
+> **Sabit asset adları:** Release dosyaları `BruceEvolution-m5stack-sticks3.bin` ve `BruceEvolution-m5stack-sticks3-lite.bin` adlarıyla yayınlanır. Bu sayede `releases/latest/download/<ad>` bağlantısı **her zaman en son sürümü** verir; web flasher, M5Launcher kataloğu ve dokümanlar sürüm numarası güncellemesi gerektirmez.
 
-PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) ve `esp-idf-size` ile doğrulanmış final `v0.1` değerleri:
+### 4. Doğrulanmış `v0.2` Derleme Ölçümleri
 
-| Metrik | Stok `m5stack-sticks3` | `m5stack-sticks3-evolution` (`0.1`) | `m5stack-sticks3-evolution-lite` (`0.1`) |
+PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) ile doğrulanmış final `v0.2` değerleri:
+
+| Metrik | `m5stack-sticks3-evolution` (`0.2`) | `m5stack-sticks3-evolution-lite` (`0.2`) | Stok `m5stack-sticks3` (referans) |
 | :--- | ---: | ---: | ---: |
-| **PIO RAM (`.data + .bss`)** | `131,884 B` (`%40.2`) | `130,700 B` (`%39.9`, **-1,184 B**) | `114,700 B` (`%35.0`, **-17,184 B**) |
-| **Kullanılan / Boş DIRAM (341,760 B)** | `226,479` / `115,281 B` (`%66.27`) | `225,087` / `116,673 B` (`%65.86`, **+1,392 B boş**) | `201,823` / `139,937 B` (`%59.05`, **+24,656 B boş**) |
-| **PIO Flash (8 MB)** | `4,743,859 B` (`%56.6`) | `4,661,755 B` (`%55.6`, **-82,104 B**) | `2,780,671 B` (`%33.1`, **-1,963,188 B**) |
-| **`firmware.bin` Boyutu** | `4,744,400 B` | `4,662,304 B` (**-82,096 B**) | `2,781,184 B` (`bruce1` yuvasında `1,478,656 B` boş) |
-| **Birleşik `.bin` (`0x0`)** | `4,809,936 B` | `4,727,840 B` (**-82,096 B**) | `2,846,720 B` (**-1,963,216 B**) |
+| **PIO RAM (`.data + .bss`)** | `130,772 B` (`%39.9`) | — | `131,884 B` (`%40.2`) |
+| **PIO Flash (8 MB)** | `4,684,335 B` (`%55.8`) | — | `4,743,859 B` (`%56.6`) |
+| **Birleşik `.bin` (`0x0`)** | `4,750,624 B` | `2,858,336 B` | `4,829,392 B` |
 
-> Stok kolon, aynı kaynaktan alınan yerel referans derlemesidir. Resmi Bruce **1.17** release ikilisi `4,801,984 B`'dir; resmi sürümle ölçülen karşılaştırma için [docs/COMPARISON.md](docs/COMPARISON.md).
+| Yayın Dosyası | SHA-256 |
+| :--- | :--- |
+| `BruceEvolution-m5stack-sticks3.bin` | yayın sırasında `SHA256SUMS.txt` içinde |
+| `BruceEvolution-m5stack-sticks3-lite.bin` | yayın sırasında `SHA256SUMS.txt` içinde |
+
+> Stok kolon, aynı kaynaktan alınan yerel referans derlemesidir. Resmi sürümle ölçülen karşılaştırma için [docs/COMPARISON.md](docs/COMPARISON.md).
 
 ### 5. M5StickS3 Donanım Özeti ve Modül Pinleri
 
@@ -102,6 +122,10 @@ Tüm harici SPI modülleri **`SCK = G5`, `MISO = G4`, `MOSI = G6`** hattını pa
 | **PN532 (SPI / I2C)** | `5` | `4` | `6` | `43` | - | Grove I2C modunda `SDA=G9, SCL=G10` |
 
 ### 6. Hızlı Başlangıç: Yedekleme, Derleme ve Flash
+
+**Yöntem 0 — Tarayıcıdan (kurulum yok):** Chrome/Edge/Brave ile
+[aegisFlasher — BruceEvolution](https://www.everythinghub.com.tr/tools/aegisflasher?flash=https%3A%2F%2Fgithub.com%2FMrSpy00%2FBruceEvolution%2Freleases%2Flatest%2Fdownload%2FBruceEvolution-m5stack-sticks3.bin&offset=0x0&erase=1)
+adresini açın. Görsel her zaman **en son sürümü** çeker (`releases/latest/download/...`), 8 MB flash'ı siler ve `0x0` adresine yazar. Bağlantıda `offset` ve `erase` hazır gelir; tek yapmanız gereken **Bağlan** → portu seç → **Flaşlamayı Başlat**.
 
 Ayrıntılı yönergeler ve kurtarma senaryoları [docs/BUILD-FLASH-RECOVERY.md](docs/BUILD-FLASH-RECOVERY.md) rehberinde yer alır:
 
@@ -137,9 +161,21 @@ Bu firmware yalnızca yetkili olduğunuz ağlar, sistemler ve kendi test donanı
 
 The `Apead` catalog entry (`Bruce 1.16.1-m5stack-sticks3`) carries upstream **1.16.1** release notes and the official `Bruce-m5stack-sticks3.bin` filename; its binary is captcha-gated, so it was not byte-verified here. BruceEvolution builds directly from upstream **v1.17** source instead of patching a prebuilt 1.16.1 image, keeping the newest radio/protocol fixes, compile-time control, clean patch management and modular development.
 
-### 2. BruceEvolution v0.1 Features and Fixes
+### 2. BruceEvolution v0.2 Features and Fixes
 
 The stock `[env:m5stack-sticks3]` target stays untouched as a fallback baseline. See [docs/BUGS-AND-OPTIMIZATIONS.md](docs/BUGS-AND-OPTIMIZATIONS.md) for the full technical changelog:
+
+- **v0.2 — BLE correctness and a new attack module:**
+  - **BLE Death Attack (new):** Standalone entry in the Bluetooth menu. `Sweep` (nRF24 hopping carrier on advertising channels 37/38/39), `Link Drop` (connect → hold 120 ms → terminate), `Flood` (repeated connect attempts) and `Mass` (drop + flood against every scanned device). Duration selectable at 10/20/30/60 s. Reports only what the radio actually did. Serial CLI: `evo_ble_death sweep|drop|flood|mass [seconds]`.
+  - **Scan coverage (root cause):** The old code ran an active *and* a passive `getResults(duration, false)` call; in NimBLE 2.5.1 that call clears the result vector every time, so the second scan discarded everything the first one found. Replaced with one continuous active scan, `setMaxResults(0xFF)` and a `SCAN_INT=100` / `SCAN_WINDOW=99` duty cycle. Measured: 2–3 devices → **5–6 devices** in the same room.
+  - **Live scan counter:** `Scanning 4s left — 7 found`, repainted every 200 ms, so the device count visibly climbs while the window counts down.
+  - **Name / MAC consistency:** `ScannerData`'s snapshot cache is now validated against `dataVersion` (it used to trust any cache younger than one second, so a name resolved later never reached the screen). `bleResolveGattIdentity()` recreates the client after a failed connect, sweeps every service when the standard ones are empty, and uses the model string as a name. Advertisement labels now also derive from service UUIDs (A2DP/HFP → Audio/Headset, HID 0x1812, 0x180F → Sensor).
+  - **BLE Scan menu resolves GATT too:** the standalone `BLE Scan` menu now reads the GATT name for devices that advertise none, so it no longer lists a bare MAC.
+  - **BLE address-type preservation:** `addressType` is carried through `DeviceInfo` → `SelectedDevice` → `NimBLEAddress`; forcing PUBLIC on resolvable-random devices is gone.
+  - **Clock / UTC:** `updateClockTimezone()` used to ignore the NTP result and write 1970 or a stale value. It now exits early without a network, opens the socket once, applies the offset *before* `update()`, keeps the current time on a failed sync, and ignores implausible epochs (< 1600000000). `wg.cpp` no longer forces Japan Standard Time via `configTime(9*60*60, …)`; it uses the configured offset. The nonexistent `UTC+0.5 (Tehran)` entry was removed and the missing `UTC-3.5 (Newfoundland)` added.
+  - **nRF24 channel hopping:** `updateBLEJammer()` was defined but never called, so `HOP_ADV` / `HOP_ALL` sat on one frequency. The Jammer menu and Death Sweep now pump it and show the real channel and elapsed time.
+  - **Fake-success cleanup:** WhisperPair, FastPair, PIN brute-force, Auth Bypass, Jam & Connect, Advertising Spam, Audio and HFP now report only the real return value. Every `displaySuccess` call under the WiFi modules was audited; all of them depend on a real operation result.
+- **v0.1 — StickS3 stability baseline:**
 
 - **Upstream `dev` Cherry-Picks for StickS3:**
   - **PR #3082 (`1c8b2d8d`):** SPI SD remount recovery on timeout, trailing `0xFF` clock byte for clean `MISO` release, and `USBSerial::vprintf` stack-pointer fix.
@@ -155,27 +191,27 @@ The stock `[env:m5stack-sticks3]` target stays untouched as a fallback baseline.
   - **Safe Internal DRAM Optimization:** Moved `getVendorFromMAC()`'s `oui_list` in `src/modules/wifi/deauther.cpp` to Flash `.rodata` (`static constexpr`).
 - **Custom Module Scaffold & Telemetry:** `src/modules/custom/` (`evo_diag.h`/`.cpp`), boot memory summary, `evo_mem` Serial CLI command, and compact `BruceEvo` `0.1` boot screen.
 
-### 3. Build Profiles and Release Binaries (`v0.1`)
+### 3. Build Profiles and Release Binaries (`v0.2`)
 
-| Environment (`pio run -e ...`) | Release Binary | Version | Scope |
+| Environment (`pio run -e ...`) | Release Binary (stable name) | Version | Scope |
 | :--- | :--- | :--- | :--- |
-| `m5stack-sticks3` | `Bruce-m5stack-sticks3.bin` | `dev` | Reference stock Bruce v1.17 profile (not released) |
-| `m5stack-sticks3-evolution` | `BruceEvolution-v0.1-m5stack-sticks3.bin` (`Bruce-m5stack-sticks3-evolution.bin`) | `0.1` | **Full-featured** (WiFi, NimBLE, CC1101, nRF24, IR, Spectrum, WebUI, BadUSB, ESP-NOW, GPS, `ESP32-PsRamFS`, `mquickjs`, ES8311 Speaker+Mic, NFC/RFID, WireGuard, LibSSH) + all Evolution patches |
-| `m5stack-sticks3-evolution-lite` | `BruceEvolution-v0.1-m5stack-sticks3-lite.bin` (`Bruce-m5stack-sticks3-evolution-lite.bin`) | `0.1` | **Ultra-lean (`LITE_VERSION=1`)**: `[env_light]` deps + `M5Unified` + Mic/FFT + CC1101 + nRF24 + BLE + WiFi + WebUI (fits M5Launcher `bruce1` slot) |
+| `m5stack-sticks3` | — (reference only) | `dev` | Reference stock Bruce v1.17 profile (not released) |
+| `m5stack-sticks3-evolution` | `BruceEvolution-m5stack-sticks3.bin` (`Bruce-m5stack-sticks3-evolution.bin`) | `0.2` | **Full-featured** (WiFi, NimBLE, CC1101, nRF24, IR, Spectrum, WebUI, BadUSB, ESP-NOW, GPS, `ESP32-PsRamFS`, `mquickjs`, ES8311 Speaker+Mic, NFC/RFID, WireGuard, LibSSH) + all Evolution patches + BLE Death Attack |
+| `m5stack-sticks3-evolution-lite` | `BruceEvolution-m5stack-sticks3-lite.bin` (`Bruce-m5stack-sticks3-evolution-lite.bin`) | `0.2` | **Ultra-lean (`LITE_VERSION=1`)**: `[env_light]` deps + `M5Unified` + Mic/FFT + CC1101 + nRF24 + BLE + WiFi + WebUI (fits M5Launcher `bruce1` slot) |
 
-### 4. Verified `v0.1` Build Benchmarks
+> **Stable asset names:** releases ship `BruceEvolution-m5stack-sticks3.bin` and `BruceEvolution-m5stack-sticks3-lite.bin`, so `releases/latest/download/<name>` always resolves to the newest build. The web flasher, M5Launcher catalog and docs never need a version bump.
 
-Measured with PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) and `esp-idf-size`:
+### 4. Verified `v0.2` Build Benchmarks
 
-| Metric | Stock `m5stack-sticks3` | `m5stack-sticks3-evolution` (`0.1`) | `m5stack-sticks3-evolution-lite` (`0.1`) |
+Measured with PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`):
+
+| Metric | `m5stack-sticks3-evolution` (`0.2`) | `m5stack-sticks3-evolution-lite` (`0.2`) | Stock `m5stack-sticks3` (reference) |
 | :--- | ---: | ---: | ---: |
-| **PIO RAM (`.data + .bss`)** | `131,884 B` (`40.2%`) | `130,700 B` (`39.9%`, **-1,184 B**) | `114,700 B` (`35.0%`, **-17,184 B**) |
-| **DIRAM Used / Free (341,760 B)** | `226,479` / `115,281 B` (`66.27%`) | `225,087` / `116,673 B` (`65.86%`, **+1,392 B free**) | `201,823` / `139,937 B` (`59.05%`, **+24,656 B free**) |
-| **PIO Flash (8 MB)** | `4,743,859 B` (`56.6%`) | `4,661,755 B` (`55.6%`, **-82,104 B**) | `2,780,671 B` (`33.1%`, **-1,963,188 B**) |
-| **`firmware.bin` Size** | `4,744,400 B` | `4,662,304 B` (**-82,096 B**) | `2,781,184 B` (`1,478,656 B` spare in `bruce1` slot) |
-| **Merged `.bin` (`0x0`)** | `4,809,936 B` | `4,727,840 B` (**-82,096 B**) | `2,846,720 B` (**-1,963,216 B**) |
+| **PIO RAM (`.data + .bss`)** | `130,772 B` (`39.9%`) | — | `131,884 B` (`40.2%`) |
+| **PIO Flash (8 MB)** | `4,684,335 B` (`55.8%`) | — | `4,743,859 B` (`56.6%`) |
+| **Merged `.bin` (`0x0`)** | `4,750,624 B` | `2,858,336 B` | `4,829,392 B` |
 
-> The stock column is a local reference build from the same source. The official Bruce **1.17** release binary is `4,801,984 B`; see [docs/COMPARISON.md](docs/COMPARISON.md) for the measured comparison against the official release.
+> The stock column is a local reference build from the same source. Per-release checksums are published in `SHA256SUMS.txt`; see [docs/COMPARISON.md](docs/COMPARISON.md) for the measured comparison against the official release.
 
 ### 5. M5StickS3 Wiring Summary
 
@@ -189,6 +225,10 @@ All external SPI modules share **`SCK = G5`, `MISO = G4`, `MOSI = G6`**. Full Ha
 | **PN532 (SPI / I2C)** | `5` | `4` | `6` | `43` | - | Grove I2C mode uses `SDA=G9, SCL=G10` |
 
 ### 6. Quick Start: Backup, Build, and Flash
+
+**Option 0 — Browser (nothing to install):** open
+[aegisFlasher — BruceEvolution](https://www.everythinghub.com.tr/tools/aegisflasher?flash=https%3A%2F%2Fgithub.com%2FMrSpy00%2FBruceEvolution%2Freleases%2Flatest%2Fdownload%2FBruceEvolution-m5stack-sticks3.bin&offset=0x0&erase=1)
+in Chrome, Edge or Brave. The page always pulls the **newest** image via `releases/latest/download/...`, erases the 8 MB flash and writes it at `0x0`. The link already carries `offset` and `erase`; all you do is **Connect** → pick the port → **Start flashing**.
 
 See [docs/BUILD-FLASH-RECOVERY.md](docs/BUILD-FLASH-RECOVERY.md) for full details and recovery steps:
 

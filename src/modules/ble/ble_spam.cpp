@@ -547,7 +547,7 @@ void ibeacon(const char *DeviceName, const char *BEACON_UUID, int ManufacturerId
     // Deinit the BLE stack - self-contained module. Give the nimble_host task
     // a moment to drain before returning, otherwise the caller's next command
     // arrives while the controller is still tearing down.
-    BLEDevice::deinit();
+    radioSafeBleDeinit();
     vTaskDelay(120 / portTICK_PERIOD_MS);
     Serial.println("[iBeacon] BLE stack deinitialized");
 }
@@ -1549,18 +1549,21 @@ static bool bleSpamInitAdvertiser(
         return false;
     }
 
+    if (!radioSafeBleInit("")) {
+        displayError(radioLowRamError("Low RAM: free WiFi/SD"), true);
+        return false;
+    }
+    vTaskDelay(5 / portTICK_PERIOD_MS);
+
+    // The BT interface MAC can only be set once the controller exists; setting
+    // it before init left the stack half configured and crashed on the first
+    // advertisement.
     if (mac) {
         bleSpamSetMac(mac);
         state.mac_initialized = true;
     } else {
         state.mac_initialized = false;
     }
-
-    if (!radioSafeBleInit("")) {
-        displayError(radioLowRamError("Low RAM: free WiFi/SD"), true);
-        return false;
-    }
-    vTaskDelay(5 / portTICK_PERIOD_MS);
 
     pAdvertising = BLEDevice::getAdvertising();
     if (pAdvertising) {
@@ -1604,7 +1607,7 @@ static void bleSpamDeinitAdvertiser() {
     NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_PUBLIC);
 #endif
     // FIX: Always deinit - self-contained module
-    BLEDevice::deinit();
+    radioSafeBleDeinit();
 }
 
 // CHANGED: replaces the old bleSpamRestartAdvertiserForMac which did a full deinit/init.

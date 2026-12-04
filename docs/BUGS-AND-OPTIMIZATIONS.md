@@ -188,3 +188,176 @@ PlatformIO ve `esp-idf-size` çıktılarıyla doğrulanan final `v0.1` derleme s
 
 - `m5stack-sticks3-evolution-lite`, M5Launcher `bruce1` (`4,325,376 B`) yuvasında `1,478,656 B` boş alan bırakır.
 - İkili dosya içi sürüm doğrulaması: `m5stack-sticks3-evolution` ve `m5stack-sticks3-evolution-lite` için `0.1` (`BruceEvo-0.1`).
+
+---
+
+## 5. BLE Kimlik, Adres Tipi ve Dürüst Sonuç Düzeltmeleri (v0.2)
+
+Bu bölüm, BLE ekranlarında cihazların yalnızca MAC göstermesi, rastgele adresli cihazlara bağlanamama ve başarısız işlemlerin "success" olarak raporlanması sorunlarının kök nedenlerini ve düzeltmelerini belgeler.
+
+### 5.1 Rastgele Adres Tipinin Kaybı (bağlantı hatalarının ana nedeni)
+
+- **Belirti:** Taramada görünen kulaklık/telefon gibi cihazlara bağlanınca `connect failed`; MAC görünüyor ama hiçbir işlem yapılamıyor.
+- **Kök neden:** Tarama sonuçları yalnızca `AA:BB:CC:DD:EE:FF` metni olarak saklanıyordu. Yeniden bağlanırken adres `NimBLEAddress(mac, BLE_ADDR_PUBLIC)` ile kuruluyordu. Rastgele/resolvable adresli cihazlarda controller public adresle eşleşme bulamıyor.
+- **Düzeltme:** `DeviceInfo`, `DeviceSnapshot`, `SelectedDevice` ve `ScannerData` yapılarına `addressType` eklendi; taramada `NimBLEAdvertisedDevice::getAddressType()` kaydediliyor. Tüm `NimBLEAddress` kurulumları (`parseAddress`, hedef listesi, hızlı seçim, saldırı girişi) bu tipi kullanıyor. `parseAddress(addressInfo, addressType)` artık tipi parametre alıyor.
+- **Doğrulama:** `evo_ble_scan` çıktısında cihazlar `type=1` (random) olarak raporlanıyor ve isimleri GATT'tan çözülüyor; bağlantı denemeleri artık adres tipini koruyor.
+
+### 5.2 Cihaz Adı/Model Çözümleme (`ble_names` modülü)
+
+- **Belirti:** Listede yalnızca MAC; hangi cihaz olduğu anlaşılmıyor.
+- **Kök neden:** Yalnızca reklam paketindeki `getName()` kullanılıyordu; çoğu cihaz (özellikle kulaklıklar) reklamda isim yayınlamaz. Ayrıca FastPair model kimliği yanlış yerden (manufacturer data, `03 03 2C` ofseti) okunuyordu; doğrusu **service data UUID 0xFE2C** içindeki 3 baytlık big-endian değerdir.
+- **Düzeltme:** Yeni `src/modules/ble/ble_names.h/.cpp`:
+  - `bleFastPairModelFromAdvertisement()` — 0xFE2C service data (fallback: 0xFE2C company id'li manufacturer data).
+  - FastPair model tablosu tek yerde toplandı (BLE_Suite içindeki kopya kaldırıldı).
+  - `bleVendorFromCompanyId()`, `bleVendorFromOui()`, `bleAppearanceLabel()` — vendor/tip etiketi.
+  - `bleSanitizeName()` — yazdırılabilir ASCII, boşluk sadeleştirme, uzunluk sınırı.
+  - `bleAdvertisementLabel()` — reklam adı → FastPair model → vendor+appearance → OUI sırası.
+  - `bleResolveGattIdentity()` — kısa GATT bağlantısıyla `0x2A00` (Device Name), `0x2A24` (Model), `0x2A29` (Manufacturer) okur, client'ı her durumda siler.
+- **Entegrasyon:** BLE Scan (`ble_common`), BLE Suite tarama listesi, Ninebot, BLE Sniffer, JS `ble.scan()` ve FastPair taraması aynı yardımcıyı kullanıyor. İsimsiz cihazlar için tarama sonunda en fazla 8 cihaza GATT kimlik okuması yapılıyor (heap > 20 KB koşuluyla, `Esc` ile iptal edilebilir).
+- **Doğrulama (cihaz):** `evo_ble_scan` çıktısı:
+  - `Microsoft device | 09:18:70:d9:24:40 | type=1` → reklamda isim yok, company id ile vendor etiketi.
+  - `QCY MeloBuds Pro` → GATT `0x2A00` okumasıyla gerçek model adı.
+  - 10 ardışık taramada crash yok, heap 88,771 B → 88,603 B (yalnızca 168 B, sızıntı yok).
+
+### 5.3 BLE Stack Yaşam Döngüsü ve `ipc0` Yığın Taşması
+
+- **Belirti:** BLE taraması ara sıra `Guru Meditation Error ... Stack canary watchpoint triggered (ipc0)` ile çöküyor; tekrar denemede düzeliyor.
+- **Kök neden:** Bu framework'te BT denetleyicisi core 0'a pinli (`CONFIG_BT_CTRL_PINNED_TO_CORE_0`), `CONFIG_ESP_IPC_TASK_STACK_SIZE` ise yalnızca **1024 bayt**. Core 1'den `NimBLEDevice::init()/deinit()` çağrıldığında derin denetleyici yolu core 0'a IPC üzerinden geçiyor ve `ipc0` yığınını taşırıyor. `evo_ble_scan` her çağrıda init+deinit yaptığı için tekrar üretilebilir hale geliyordu.
+- **Düzeltme:** `src/core/radio_mem.h` içine `radioBleRunOnCore0()` eklendi; `radioSafeBleInit()` ve yeni `radioSafeBleDeinit()` BT init/deinit'i doğrudan core 0'da çalıştırıyor (core 0'da zaten çalışıyorsa inline, değilse kısa ömürlü `radio_ble` görevi + semaphore). Tüm `(NimBLE|BLE)Device::deinit()` çağrıları `radioSafeBleDeinit()` ile değiştirildi (BLE Suite, ble_common, ble_sniffer, ble_spam, ble_api, wardriving, PN532Killer, badusb ducky, JS interpreter).
+- **Doğrulama:** 10 ardışık `evo_ble_scan` (her biri init+deinit) → **0 crash**, heap sabit. Öncesinde aynı test 2. çalıştırmada çöküyordu.
+
+### 5.4 Dürüst Sonuç Raporlama (sahte "success" kaldırıldı)
+
+| Fonksiyon | Eski davranış | Yeni davranış |
+| :--- | :--- | :--- |
+| `WhisperPairExploit::testForVulnerability()` | Boş/kısa okuma = zafiyet (ters mantık) | Yalnızca okuma istisnası / bağlantı kaybı = çökme; write-only karakteristik kanıt sayılmaz |
+| `WhisperPairExploit::execute()` | Bağlantı + yazma = "EXPLOIT SUCCESS" | "PAYLOAD DELIVERED" / "PAYLOAD + DROP" / "EXPLOIT FAILED"; çökme olasılık olarak raporlanır |
+| `FastPairExploitEngine::testVulnerability()` | Servis varlığı = zafiyet | Servis = `EXPOSED`; zafiyet yalnızca doğrulanmış çökmede |
+| `testBufferOverflow()` / `testStateConfusion()` | Boş okuma = crash | Yalnızca link kopması veya okunabilir karakteristiğin yanıt vermemesi = crash |
+| `PairingAttackServiceClass::bruteForcePIN()` | `connect()` başarısı = "PIN CRACKED" | PIN `setSecurityPasskey()` ile stack'e verilir, `secureConnection()` başarılıysa "PIN CRACKED" |
+| `AuthBypassEngine::exploitAuthBypass()` / `attemptSpoofConnection()` / `forceRepairing()` | Bağlantı = auth bypass | `secureConnection()` sonucu belirleyici |
+| `MultiConnectionAttack::jamAndConnect()` | Exploit başarısızken `true` | Exploit sonucu döndürülür |
+| `advertisingSpam()` | `spamCount == 0` iken success | 0 döngüde `false` |
+| `executeAudioTest()` | Dönüş değeri yok sayılıyor, koşulsuz success | `attackAVRCP/attackAudioMedia/attackTelephony/executeAudioAttack` sonucu gösterilir |
+| `runHFPHIDPivotAttack()` | DuckyScript başarısızken success | Başarısız script `false` raporlanır |
+| `executeAttackWithTargetScan()` | Submenu Esc sonrası "Attack complete" | Koşulsuz mesaj kaldırıldı |
+| `HFPExploitEngine::testCVE202536911()` | Servis varlığı = "vulnerable" | "HFP service exposure" olarak raporlanır |
+
+### 5.5 BLE Spam / iBeacon MAC Sıralaması
+
+- **Belirti:** iBeacon/Spam başlatıldığında ilk reklamda çökme veya yarı yapılandırılmış controller.
+- **Kök neden:** `esp_iface_mac_addr_set()` `radioSafeBleInit()` **öncesinde** çağrılıyordu; controller henüz yokken MAC yazımı stack'i yarım bırakıyordu.
+- **Düzeltme:** `bleSpamInitAdvertiser()` ve `iBeacon()` içinde MAC yazımı init sonrasına taşındı.
+
+### 5.6 BLE Suite Durum Yönetimi
+
+- `BLEStateManager::registerClient()` idempotent yapıldı (aynı client iki kez kaydedilmiyor → dangling pointer yok).
+- `deinitBLE()` artık `immediate` parametresinden bağımsız olarak önce `cleanupAllClients()` çalıştırıyor.
+- `BLEStateManager::initBLE()` `NimBLEDevice::isInitialized()` durumuyla senkron.
+- Tarama listesi her saldırıdan önce temizleniyor (artık yayın yapmayan eski cihazlara bağlanma denemesi yok).
+- `setDeviceName()` eklendi: aynı MAC için sonradan çözülen gerçek ad, MAC placeholder'ının yerine geçiyor.
+
+### 5.7 v0.2 Derleme Metrikleri
+
+| Hedef Ortam | Birleşik `.bin` | `firmware.bin` | PIO Flash | PIO RAM | SHA-256 |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| `m5stack-sticks3-evolution` | `4,738,720 B` | `4,673,184 B` | `%55.7` | `130,708 B` (`%39.9`) | `35594F80305B505E0A75463B18F79C86004ED1DD6932D69608037351189D797C` |
+| `m5stack-sticks3-evolution-lite` | `2,856,240 B` | `2,790,704 B` | `%33.2` | — | `62E7F0B18E882E11F17A03100E8B9DC1B41B8D881B47D15F25AC14DE377CC041` |
+
+- Coredump bölgesi (`0x7F0000`) temizlendi ve doğrulandı.
+- `evo_ble_scan <saniye>` teşhis komutu eklendi (yalnızca `BRUCE_EVOLUTION`).
+
+### 5.8 v0.3 - Tarama Kapsami, Isim Tutarliligi, Saat ve BLE Death Attack
+
+#### BLE taramasi cihaz kaybediyordu (kritik)
+
+- **Belirti:** 8 saniyelik tarama 2 cihaz buluyordu; ayni cihaz bir taramada isimli, sonraki taramada sadece MAC gorunuyordu.
+- **Kok neden:** Tarama `active` + `passive` iki ayri `getResults(duration, false)` cagrisi yapiyordu. NimBLE 2.5.1'de `getResults(duration, is_continue=false)` her cagrida `clearResults()` calistiriyor; yani ikinci tarama birincinin tum sonuclarini siliyordu. Ayni cihaz her seferinde farkli sekilde gorunmesinin nedeni buydu.
+- **Kok neden 2:** `ScannerData::getSnapshot()` cache'i `dataVersion`'a bakmadan 1 saniye gecerli sayiyordu, bu yuzden GATT'tan sonradan cozulen isim ekrana hic ulasmiyordu.
+- **Duzeltme:** `selectTargetFromScan()` tek kesintisiz aktif tarama yapar; `getResults(duration, true)` yerine `start(duration, false)` + `isScanning()` dongusu kullanilir; `ScannerData::getSnapshot()` cache gecerliligini `snapshotCache->version == dataVersion` ile dogrular. `ble_scan()` (BLE > Find My / scanner) ayni tek-tarama modeline gecirildi.
+- **Dogrulama (cihaz):** Ayni odada 2-3 cihazdan **5-6 cihaza** cikti; Apple cihazlari artik gorunuyor. `evo_ble_scan 8` cikti: 5-6 cihaz, `ble_hs_stop` uyarisi yok.
+
+#### Tarama parametreleri (duty cycle)
+
+- Iki ayri tarama noktasi `setInterval(97)` / `setWindow(67)` kullaniyordu (%69 duty cycle). Tehis taramasi 100/99 ile ayni ortamda daha fazla cihaz buldugu icin tum tarama noktalari `SCAN_INT`/`SCAN_WINDOW` (100/99) sabitlerine cekildi ve `setMaxResults(0xFF)` eklendi.
+
+#### Isim cozumleme (GATT)
+
+- **Belirti:** Reklamda isim yayinlamayan cihazlar (orn. QCY MeloBuds Pro) bazen MAC olarak kaliyordu.
+- **Kok neden:** `bleResolveGattIdentity()` basarisiz ilk baglantidan sonra ayni `NimBLEClient` nesnesiyle tekrar deniyordu; NimBLE bu durumda "already connecting" ile reddediyor. Ayrica yalnizca `0x1800`/`0x180A` servisleri okunuyordu.
+- **Duzeltme:** Basarisiz baglantida client silinip yeniden olusturulur (120 ms bekleme), ikinci deneme `setConnectRetries(1)` ile yapilir. Standart servislerden okuma bos donerse tum servis listesi taranarak `0x2A00` / `0x2A24` / `0x2A29` karakteristikleri aranir; model adi isim yerine kullanilir. Disconnect sonrasi bekleme 60 ms -> 150 ms (ble_hs_stop uyarisi).
+- **Reklam etiketi:** Sadece company ID degil, yayinlanan servis UUID'leri de degerlendirilir (A2DP/HFP -> Audio/Headset, HID 0x1812, 0x180F -> Sensor). Apple/Microsoft gibi company ID'ler zaten etiketleniyordu.
+- **Dogrulama (cihaz):** `evo_ble_scan 8` cikti: `[BLE-GATT] c4:ac:60:e2:6b:33 -> name=QCY MeloBuds Pro`; ikinci calistirmada da cozuldu.
+
+#### Saat / UTC
+
+- **Kok neden 1:** `updateClockTimezone()` `timeClient.update()` sonucunu yok sayiyordu; NTP basarisiz oldugunda `getEpochTime()` 1970 veya bayat deger donduruyor, saat sessizce bozuluyordu.
+- **Kok neden 2:** `timeClient.begin()` her cagrida tekrar aciliyordu (UDP soket sizintisi).
+- **Kok neden 3:** `timeClient.setTimeOffset()` `update()`'ten **sonra** cagriliyordu; yeni epoch ile eski offset karisiyordu.
+- **Kok neden 4:** `wg.cpp` `configTime(9*60*60, ...)` ile saat dilimini zorla Japonya'ya (JST) cekiyor ve yalnizca Japonya NTP sunucularini kullaniyordu.
+- **Duzeltme:** `utils.cpp` `updateClockTimezone()`: ag yoksa erken cikis, `begin()` yalnizca bir kez, offset `update()`'ten once, `update()` basarisizsa mevcut saat korunur + uyari gosterilir, epoch < 1600000000 ise yok sayilir, DST yalnizca basarili senkrondan sonra eklenir. `wg.cpp` `configTime((long)(bruceConfig.tmz*3600), bruceConfig.dst?3600:0, "pool.ntp.org", "time.cloudflare.com")`.
+- **Zaman dilimi tablosu:** Olmayan `UTC+0.5 (Tehran)` girdisi kaldirildi (Iran UTC+3:30), eksik `UTC-3.5 (St. John's, Newfoundland)` eklendi.
+- **Not:** Saat kaynagi cihazda RTC olmadigi icin NVS'te saklanan son saattir (`restorePersistedClock()`); WiFi yokken tarih ileri/geri gorunmesi hata degil, kalici saatin devamidir.
+
+#### WiFi sahte success denetimi
+
+- `src/modules/wifi` altindaki tum `displaySuccess` cagrilari incelendi (`netcut.cpp`, `wifite.cpp`, `clients.cpp`, `wifi_recover.cpp`, `socks4_proxy.cpp`). Hepsi gercek bir islem sonucuna bagli (restore sayisi, log yazma, soket durumu). Sahte success bulunmadi.
+
+#### BLE Death Attack (yeni)
+
+- **Dosyalar:** `src/modules/ble/ble_death.h`, `src/modules/ble/ble_death.cpp`.
+- **Modlar:** `SWEEP` (nRF24 ile 37/38/39 reklam kanallarinda 60 ms dwell carrier; degisimli), `LINK_DROP` (baglan, 120 ms tut, dusur), `FLOOD` (hedefe seri baglanti denemesi), `MASS` (tarama + tum cihazlara drop+flood).
+- **Menu:** BLE Suite ana menusune "BLE Death Attack" eklendi; 10/20/30/60 saniye sure secimi.
+- **Dogrulama (cihaz, seri):** `evo_ble_death mass 10` -> `attempts=20 connected=1 drops=1 refused=19`, `effect observed`. 4 ardisik `evo_ble_death drop 6` -> heap 83495 -> 88367 (48 B oynama, sizinti yok).
+- **NRF24 yoksa:** SWEEP ve carrier kisimlari kapali, "NRF24 module not detected" durust mesaji; LINK_DROP/FLOOD saf BLE ile calisir.
+
+#### Olen `updateBLEJammer()`
+
+- `updateBLEJammer()` tanimliydi ama **hicbir yerden cagrilmiyordu**; yani `BLE_JAM_HOP_ADV` / `BLE_JAM_HOP_ALL` modlari tek frekansta kaliyordu. Menu artik jammer dongusunde her turda `updateBLEJammer()` cagirir, ekranda gercek kanal ve sure gosterilir, herhangi bir tusa basinca durur.
+
+### 5.9 v0.3 Derleme Metrikleri (uc hedef)
+
+| Hedef Ortam | Birlesik `.bin` | PIO Flash | PIO RAM | SHA-256 |
+| :--- | ---: | ---: | ---: | :--- |
+| `m5stack-sticks3-evolution` | `4,750,416 B` | `%55.8` (`4,684,335 B`) | `130,772 B` (`%39.9`) | `21546D33B2003B4F1060C51EB84587272732DB88CDEEB6B8F02EFD475DC3E77F` |
+| `m5stack-sticks3-evolution-lite` | `2,858,336 B` | - | - | `9B3E63DA555FC26022EB2F6E95C353352AB93DC544629D98D6AD2B6CDED9C25F` |
+| `m5stack-sticks3` (stok) | `4,829,392 B` | - | - | `1600C052C6AC743E176815DB9F50C70B4687A15B5337D6D3B43DEFA7E263C3CB` |
+
+- `ble_death` yalnizca `!LITE_VERSION` derlemesinde yer alir; lite'ta `evo_ble_death` komutu "not available in lite build" doner, `BLE Suite` menuleri derlenmez.
+- Stok `m5stack-sticks3` ortami degismeden derlenir (kontrol amacli, cihaza yazilmaz).
+
+### 5.10 v0.4 - BLE Death Attack yerlesimi ve akis duzeltmeleri
+
+#### Death Attack ana Bluetooth menusune tasindi
+
+- **Neden:** Tek basina bir radyo islemi; BLE Suite'in altinda kalmasi hem iki tus fazla hem de yanlis yerdeydi.
+- **Degisiklik:** `src/core/menu_items/BleMenu.cpp` icinde `BLE Spam` ile `BLE Suite` arasina `BLE Death Attack` eklendi (6. sira). `BLE_Suite.cpp` menusunden cikarildi (12 girdiye geri dondu), `showBleDeathMenu()` artik `BLE_Suite.h` uzerinden disari acik.
+- **Lite:** `LITE_VERSION` derlemesinde menu girdisi yok; `evo_ble_death` komutu "not available in lite build" doner.
+
+#### MASS modu hic tarama yapmiyordu (kritik)
+
+- **Belirti:** `Death > Mass` secildiginde "No devices found. Run scan first." Hatasi ya da eski/bayat liste.
+- **Kok neden:** `selectMultipleTargetsFromScan()` baska bir kod yolunun onceden tarama yaptigini varsayiyordu. Death MASS bu fonksiyonu dogrudan cagirdigi icin `scannerData` bostu.
+- **Duzeltme:** Tarama kodu `bleScanDevices(const char *title)` yardimcisina cikarildi. `selectTargetFromScan()` = `bleScanDevices()` + tekli secim; `selectMultipleTargetsFromScan()` artik liste bossa **kendisi tarar**. Boylece "model sec -> tekrar tara" degil, tek tarama -> dogrudan secim akisi var.
+
+#### SWEEP artik paylasilan jammer API'sini kullaniyor
+
+- **Belirti:** Death SWEEP kendi `NRFradio` cagrilarini yapiyordu; Jammer menusuyle ayni radyoyu iki farkli yerden surmek kanal durumunu bozabiliyordu.
+- **Duzeltme:** `startBLEJammer(BLE_JAM_HOP_ADV)` + her turda `updateBLEJammer()` + `stopBLEJammer()`. Kanal matematigi tek yerde (nrf_jammer_api). `bleChannelToRf` kopyasi kaldirildi.
+- **Bonus:** SWEEP sirasinda BLE yigini hic acilmaz (nRF24 tek basina 2.4 GHz bandini kullanir), `bleDeathRunInteractive` bu modda `initBLE` cagirmaz.
+
+#### BLE Scan menusu de GATT ismi cozuyor
+
+- **Belirti:** `BLE Scan` menusunde bazi cihazlar isim yerine MAC gosteriyordu; ayni cihaz BLE Suite'te isimli gorunuyordu.
+- **Kok neden:** `ble_common.cpp` `ble_scan()` yalnizca reklam etiketine bakiyordu, GATT okumasi yalnizca Suite tarafindaydi.
+- **Duzeltme:** Reklamda isim yoksa ilk 6 cihaz icin `bleResolveGattIdentity()` cagirilir (heap > 20 KB kosuluyla). Iki menus artik ayni isim cozumleme yolunu kullaniyor.
+
+#### Dogrulama (cihaz)
+
+| Test | Sonuc |
+| :--- | :--- |
+| `optionsJSON` -> Main Menu -> `BLE` | `BLE Death Attack` 6. sirada listeleniyor |
+| `evo_ble_death mass 10` | `attempts=20 connected=1 drops=1 refused=19` -> `effect observed` |
+| `evo_ble_death drop 6` x4 | heap `83495 -> 88367` (48 B), sizinti yok |
+| `evo_ble_death sweep 6` (nRF24 yok) | `SWEEP needs an NRF24 module (not detected)` durust mesaji |
+| `evo_ble_scan 8` | 5-6 cihaz, `[BLE-GATT] ... -> name=QCY MeloBuds Pro` |

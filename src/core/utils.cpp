@@ -43,12 +43,38 @@ int getBattery() {
 }
 
 void updateClockTimezone() {
-    timeClient.begin();
-    timeClient.update();
+    // The NTP client only has a valid epoch after a successful update(). Writing
+    // the RTC/system clock from a failed query silently moved the clock to 1970
+    // or left yesterday's value, which is what made UTC/DST look wrong.
+    if (!wifiConnected && WiFi.getMode() == WIFI_MODE_NULL) {
+        Serial.println("[clock] no network, keeping current time");
+        return;
+    }
 
+    // begin() opens the UDP socket; calling it on every timezone change leaked
+    // sockets over a long session.
+    static bool ntpStarted = false;
+    if (!ntpStarted) {
+        timeClient.begin();
+        ntpStarted = true;
+    }
+
+    // Offset must be applied before update() so getEpochTime() returns local
+    // time in one step instead of mixing a stale offset with a fresh epoch.
     timeClient.setTimeOffset(bruceConfig.tmz * 3600);
+    if (!timeClient.update()) {
+        Serial.println("[clock] NTP update failed, keeping current time");
+        displayWarning("NTP sync failed", true);
+        return;
+    }
 
-    localTime = timeClient.getEpochTime() + (bruceConfig.dst ? 3600 : 0);
+    uint32_t epoch = timeClient.getEpochTime();
+    if (epoch < 1600000000UL) { // before Sept 2020: implausible, do not apply
+        Serial.printf("[clock] NTP returned implausible epoch %u, ignoring\n", (unsigned)epoch);
+        return;
+    }
+
+    localTime = epoch + (bruceConfig.dst ? 3600 : 0);
 
 #if defined(HAS_RTC)
     struct tm *timeinfo = localtime(&localTime);

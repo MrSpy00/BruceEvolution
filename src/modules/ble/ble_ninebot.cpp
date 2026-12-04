@@ -8,6 +8,7 @@
  */
 #if !defined(LITE_VERSION)
 #include "ble_ninebot.h"
+#include "ble_names.h"
 #include "core/mykeyboard.h"
 #include "core/radio_mem.h"
 #include "core/utils.h"
@@ -112,7 +113,7 @@ void BLENinebot::setup() {
 
     pClient = NimBLEDevice::createClient();
     pClient->setClientCallbacks(new ScooterClientCallbacks(), false);
-    pClient->setConnectTimeout(3);
+    pClient->setConnectTimeout(3 * 1000);
 
     delay(CMD_DELAY);
     loop();
@@ -145,8 +146,8 @@ void BLENinebot::loop() {
 
         for (int i = 0; i < results.getCount(); ++i) {
             const NimBLEAdvertisedDevice *adv = results.getDevice(i);
-            String name = adv->getName().length() ? String(adv->getName().c_str())
-                                                  : String(adv->getAddress().toString().c_str());
+            String name = bleAdvertisementLabel(adv);
+            if (!name.length()) name = String(adv->getAddress().toString().c_str());
 
             deviceSelection.push_back(
                 {name, [&, adv](void) mutable {

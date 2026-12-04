@@ -158,6 +158,14 @@ esptool --chip esp32s3 --port <PORT> --baud 921600 --after watchdog-reset write-
 ```
 
 ### Durum D: Tarayıcı Üzerinden Hızlı Kurtarma (Web Flasher)
-Bilgisayarında `esptool` veya `pio` kurulu değilse Chrome/Edge üzerinden:
-- Resmi Bruce Web Flasher: `https://bruce.computer/flasher`
-- Hedef olarak **M5StickS3** seç, **Erase Flash** kutucuğunu işaretle ve kurulumu tamamla.
+Bilgisayarında `esptool` veya `pio` kurulu değilse Chrome/Edge/Brave üzerinden:
+
+**BruceEvolution (önerilen) — her zaman en son sürüm, tek tık:**
+`https://www.everythinghub.com.tr/tools/aegisflasher?flash=https%3A%2F%2Fgithub.com%2FMrSpy00%2FBruceEvolution%2Freleases%2Flatest%2Fdownload%2FBruceEvolution-m5stack-sticks3.bin&offset=0x0&erase=1`
+
+- Bağlantı görseli `releases/latest/download/...` üzerinden çeker, yani **sürüm numarası güncellenmeden hep en yeni imajı** indirir.
+- `offset=0x0` (birleşik fabrika imajı) ve `erase=1` (8 MB tam silme) hazır gelir.
+- `Bağlan` → portu seç → `Flaşlamayı Başlat`. Sonrasında `Seri Monitör` sekmesinden `115200` baud ile açılış logunu izleyebilirsin.
+- Hafif sürüm için adres sonundaki dosya adını `BruceEvolution-m5stack-sticks3-lite.bin` yap.
+
+**Resmi Bruce (başka kartlar için):** `https://bruce.computer/flasher` — hedef olarak **M5StickS3** seç, **Erase Flash** kutucuğunu işaretle ve kurulumu tamamla.

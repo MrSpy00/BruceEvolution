@@ -251,6 +251,46 @@ void enableBLEAPI();
 
 // Safely initializes NimBLE, checking the boolean return value and cleaning up
 // any half-initialized BT controller on failure so callers never crash.
+// BT controller bring-up/teardown is pinned to core 0 in sdkconfig. Calling it
+// from core 1 routes the deep controller init through the IPC task, whose stack
+// is only 1 KiB in this prebuilt framework; that intermittently trips a stack
+// canary in ipc0. Running the call on core 0 executes it inline instead.
+struct RadioBleJob {
+    const std::string *name;
+    bool deinit;
+    bool ok;
+    SemaphoreHandle_t done;
+};
+
+static inline void radioBleJobTask(void *arg) {
+    RadioBleJob *job = static_cast<RadioBleJob *>(arg);
+    if (job->deinit) job->ok = NimBLEDevice::deinit(true);
+    else job->ok = job->name ? NimBLEDevice::init(*job->name) : false;
+    xSemaphoreGive(job->done);
+    vTaskDelete(nullptr);
+}
+
+static inline bool radioBleRunOnCore0(bool deinit, const std::string &name) {
+#if SOC_CPU_CORES_NUM > 1
+    if (xPortGetCoreID() == 0) {
+        return deinit ? NimBLEDevice::deinit(true) : NimBLEDevice::init(name);
+    }
+    RadioBleJob job{&name, deinit, false, xSemaphoreCreateBinary()};
+    if (!job.done) return deinit ? NimBLEDevice::deinit(true) : NimBLEDevice::init(name);
+    if (xTaskCreatePinnedToCore(radioBleJobTask, "radio_ble", 4096, &job, 5, nullptr, 0) != pdPASS) {
+        vSemaphoreDelete(job.done);
+        return deinit ? NimBLEDevice::deinit(true) : NimBLEDevice::init(name);
+    }
+    xSemaphoreTake(job.done, portMAX_DELAY);
+    vSemaphoreDelete(job.done);
+    return job.ok;
+#else
+    return deinit ? NimBLEDevice::deinit(true) : NimBLEDevice::init(name);
+#endif
+}
+
+static inline bool radioSafeBleDeinit() { return radioBleRunOnCore0(true, std::string()); }
+
 static inline bool radioSafeBleInit(const std::string &deviceName, bool allowSdUnmount = true) {
 #if !defined(LITE_VERSION)
     // A BLE feature reuses or tears down the whole NimBLE stack. If the BLE API
@@ -261,7 +301,7 @@ static inline bool radioSafeBleInit(const std::string &deviceName, bool allowSdU
 #endif
     if (NimBLEDevice::isInitialized()) return true;
 
-    if (NimBLEDevice::init(deviceName)) return true;
+    if (radioBleRunOnCore0(false, deviceName)) return true;
 
     // First attempt failed — clean up half-initialized controller, aggressively
     // reclaim Wi-Fi and (if allowed) SD DMA buffers, and retry once.
@@ -279,7 +319,7 @@ static inline bool radioSafeBleInit(const std::string &deviceName, bool allowSdU
         vTaskDelay(pdMS_TO_TICKS(50));
     }
 
-    if (NimBLEDevice::init(deviceName)) return true;
+    if (radioBleRunOnCore0(false, deviceName)) return true;
 
     radioCleanupFailedBleController();
     Serial.printf(

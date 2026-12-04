@@ -1,4 +1,5 @@
 #include "ble_common.h"
+#include "ble_names.h"
 #include "core/mykeyboard.h"
 #include "core/radio_mem.h"
 #include "core/ram_profile.h"
@@ -101,7 +102,7 @@ void stopBLEStack() {
         } else
 #endif
         {
-            BLEDevice::deinit(true);
+            radioSafeBleDeinit();
         }
     }
 
@@ -174,8 +175,6 @@ bool ble_scan_setup() {
 }
 
 void ble_scan() {
-    displayTextLine("Scanning..");
-
     options = {};
     options.reserve(MAX_DISPLAY_DEVICES);
 
@@ -192,10 +191,39 @@ void ble_scan() {
 
     pBLEScan->clearResults();
 
+    int window = scanTime;
+    if (window < 4) window = 4;
+
+    drawMainBorderWithTitle("BLE Scan");
+    tft.setTextSize(FP);
+
     try {
-        BLEScanResults foundDevices = pBLEScan->getResults(scanTime * 1000, false);
+        if (!pBLEScan->start(window * 1000, false)) {
+            displayError("BLE scan failed to start");
+            return;
+        }
+
+        uint32_t started = millis();
+        uint32_t lastPaint = 0;
+        while (pBLEScan->isScanning()) {
+            if (millis() - lastPaint > 200) {
+                lastPaint = millis();
+                int left = window - (int)((millis() - started) / 1000);
+                if (left < 0) left = 0;
+                int found = (int)pBLEScan->getResults().getCount();
+                String line = String("Scanning ") + left + "s left - " + String(found) + " found";
+                tft.fillRect(8, 30, tftWidth - 16, 12, bruceConfig.bgColor);
+                tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
+                tft.drawString(line, 8, 30, 1);
+            }
+            if (check(EscPress)) { pBLEScan->stop(); break; }
+            vTaskDelay(pdMS_TO_TICKS(50));
+        }
+
+        BLEScanResults foundDevices = pBLEScan->getResults();
         int deviceCount = foundDevices.getCount();
         int processedCount = 0;
+        int gattLookups = 0;
         int maxToProcess = min(deviceCount, MAX_DISPLAY_DEVICES);
 
         for (int i = 0; i < maxToProcess && processedCount < MAX_DISPLAY_DEVICES; i++) {
@@ -207,9 +235,25 @@ void ble_scan() {
             String bt_address;
             String bt_signal;
 
-            bt_name = advertisedDevice->getName().c_str();
+            bt_name = bleAdvertisementLabel(advertisedDevice);
             bt_address = advertisedDevice->getAddress().toString().c_str();
             bt_signal = String(advertisedDevice->getRSSI());
+
+            // Devices that advertise nothing get a name from GATT, the same way
+            // the attack suite does. Without this the menu showed a bare MAC,
+            // which is exactly what made "the name sometimes disappears" look
+            // random: it depended on whether the device advertised a name at all.
+            if (bt_name.isEmpty() && gattLookups < 6 && heap_caps_get_free_size(MALLOC_CAP_DEFAULT) > 20000) {
+                gattLookups++;
+                String gName, gModel, gVendor;
+                if (bleResolveGattIdentity(
+                        advertisedDevice->getAddress(), gName, gModel, gVendor
+                    )) {
+                    if (!gName.length()) gName = gModel;
+                    if (!gName.length() && gVendor.length()) gName = gVendor + " device";
+                    if (gName.length()) bt_name = gName;
+                }
+            }
 
             if (bt_name.isEmpty()) bt_name = "<no name>";
             else bt_title = bt_name;

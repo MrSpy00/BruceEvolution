@@ -103,7 +103,7 @@ void cleanupDuckyBLE(HIDInterface *&hid) {
     // Only deinit BLE when NO instances are left (safety)
     if (activeBLEInstances == 0 && NimBLEDevice::isInitialized()) {
         Serial.println("[cleanupDuckyBLE] Last instance, ensuring BLE deinit...");
-        NimBLEDevice::deinit();
+        radioSafeBleDeinit();
         delay(50);
         Serial.println("[cleanupDuckyBLE] BLE stack deinitialized");
     }
@@ -130,7 +130,7 @@ void safeCleanupDuckyBLE(HIDInterface *&hid) {
     // Extra safety: if BLE is still initialized, force deinit
     if (NimBLEDevice::isInitialized()) {
         Serial.println("[safeCleanupDuckyBLE] Force deinitializing BLE...");
-        NimBLEDevice::deinit();
+        radioSafeBleDeinit();
         delay(200);
     }
 

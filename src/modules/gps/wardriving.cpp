@@ -107,7 +107,7 @@ bool Wardriving::begin_gps() {
 void Wardriving::end() {
     if (scanWiFi) wifiDisconnect();
     if (scanBLE) {
-        BLEDevice::deinit(true);
+        radioSafeBleDeinit();
         pBLEScan = nullptr;
         bleInitialized = false;
     }

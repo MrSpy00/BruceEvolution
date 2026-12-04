@@ -53,7 +53,8 @@ Ana menü görünümünü `Config > Display & UI > Menu Layout` içinden **Carou
 ### BLE
 - **BLE Scan / BLE Sniffer:** Yakındaki BLE cihazlarını, reklam paketlerini ve üretici verilerini (Apple Continuity, Samsung, FastPair) listeler.
 - **BLE Spam:** Apple, Samsung, Android FastPair ve Microsoft SwiftPair pop-up saldırıları.
-- **BLE Suite:** Hedefli GATT analizi, FastPair/HFP/Ninebot modülleri.
+- **BLE Death Attack (v0.2):** Bağlantı düşürme / engelleme modülü. `Sweep` (nRF24 gerektirir, 2.4 GHz reklam kanallarında atlamalı taşıyıcı), `Link Drop` (tek hedef: bağlan → kısa tut → kes), `Flood` (tek hedefe seri bağlantı denemesi), `Mass` (tek taramada bulunan tüm cihazlara drop + flood). Süre 10/20/30/60 s. `Esc` her an durdurur; rapor yalnızca ölçülen sonucu yazar.
+- **BLE Suite:** Hedefli GATT analizi, FastPair/HFP/Ninebot modülleri (Death Attack artık burada değil, ana Bluetooth menüsünde).
 - **Bad BLE / BLE Keyboard / Media Cmds / Presenter mode:** Telefon/bilgisayara Bluetooth klavye veya medya kumandası olarak bağlanıp DuckyScript çalıştırır.
 - **iBeacon:** Özel UUID/Major/Minor yayını.
 
@@ -132,6 +133,8 @@ StickS3'ü USB-C ile bilgisayara bağlayıp herhangi bir seri terminalden (`1152
 ### Sistem ve Bellek Teşhisi
 - `info` (veya `!`, `device_info`): Sürüm (`Bruce v0.1`), SDK sürümü, MAC adresi, Wi-Fi IP ve cihaz adını gösterir.
 - `evo_mem`: BruceEvolution özel komutu. Anlık `FreeHeap`, `MaxAlloc`, `DMAFree`, `DMABlk` ve `FreePSRAM` değerlerini tek satırda basar.
+- `evo_ble_scan [saniye]`: Ekransız BLE taraması. Her cihaz için çözümlenen etiket, MAC, adres tipi ve RSSI basar; isimsiz ilk birkaç cihaz için GATT `Device Name` / `Model` okumasını da raporlar.
+- `evo_ble_death sweep|drop|flood|mass [saniye]`: BLE Death Attack'ı ekransız çalıştırır. `sweep` nRF24 gerektirir; diğerleri taze bir tarama yapıp hedef seçer ve `attempts / connected / drops / refused` sayaçlarını basar. Çıktı yalnızca ölçülen sonucu yazar (`effect observed` / `no measurable effect`).
 - `free`: Toplam/boş heap ve PSRAM miktarını listeler.
 - `uptime` / `date` / `i2c scan`: Çalışma süresi, saat ve dahili/harici I2C taraması.
 - `help` (veya `?`): Tüm yerleşik CLI komutlarını yazdırır.

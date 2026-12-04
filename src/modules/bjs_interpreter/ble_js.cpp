@@ -2,6 +2,7 @@
 #include "ble_js.h"
 #include "core/radio_mem.h"
 #include "modules/ble/ble_common.h"
+#include "modules/ble/ble_names.h"
 
 JSValue native_bleScan(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
     // usage: ble.scan(timeout_seconds)
@@ -38,7 +39,7 @@ JSValue native_bleScan(JSContext *ctx, JSValue *this_val, int argc, JSValue *arg
         NimBLEAdvertisedDevice *dev = &dev_obj;
 #endif
         JSValue obj = JS_NewObject(ctx);
-        String name = dev->getName().c_str();
+        String name = bleAdvertisementLabel(dev);
         if (name.isEmpty()) name = "<unknown>";
         JS_SetPropertyStr(ctx, obj, "name", JS_NewString(ctx, name.c_str()));
         JS_SetPropertyStr(ctx, obj, "address", JS_NewString(ctx, dev->getAddress().toString().c_str()));
@@ -69,7 +70,7 @@ JSValue native_bleAdvertise(JSContext *ctx, JSValue *this_val, int argc, JSValue
 
 JSValue native_bleStopAdvertise(JSContext *ctx, JSValue *this_val, int argc, JSValue *argv) {
     NimBLEDevice::getAdvertising()->stop();
-    BLEDevice::deinit();
+    radioSafeBleDeinit();
     return JS_UNDEFINED;
 }
 

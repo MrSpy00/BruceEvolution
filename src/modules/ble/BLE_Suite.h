@@ -61,6 +61,7 @@ struct DeviceInfo {
     bool hasFastPair;
     bool hasHFP;
     uint8_t deviceType;
+    uint8_t addressType;
 };
 
 struct DeviceSnapshot {
@@ -73,6 +74,7 @@ struct DeviceSnapshot {
     std::vector<bool> fastPair;
     std::vector<bool> hfp;
     std::vector<uint8_t> types;
+    std::vector<uint8_t> addressTypes;
 
     DeviceSnapshot() : version(0), count(0), timestamp(0) {}
 };
@@ -88,7 +90,12 @@ struct SelectedDevice {
     bool hasFastPair;
     bool hasHFP;
     uint8_t deviceType;
+    uint8_t addressType;
 };
+
+// Last device picked in selectTargetFromScan(); carries the advertised address
+// type so callers can reconnect without forcing PUBLIC.
+extern SelectedDevice g_selectedDevice;
 
 //=============================================================================
 // ScannerData with snapshot methods
@@ -101,6 +108,7 @@ struct ScannerData {
     std::vector<bool> deviceFastPair;
     std::vector<bool> deviceHasHFP;
     std::vector<uint8_t> deviceTypes;
+    std::vector<uint8_t> deviceAddressTypes;
     SemaphoreHandle_t mutex;
     int foundCount;
 
@@ -110,8 +118,11 @@ struct ScannerData {
 
     ScannerData();
     ~ScannerData();
-    void
-    addDevice(const String &name, const String &address, int rssi, bool fastPair, bool hasHFP, uint8_t type);
+    void addDevice(
+        const String &name, const String &address, int rssi, bool fastPair, bool hasHFP, uint8_t type,
+        uint8_t addressType = BLE_ADDR_PUBLIC
+    );
+    bool setDeviceName(int index, const String &name);
     void clear();
     size_t size();
     DeviceSnapshot *getSnapshot();
@@ -232,12 +243,6 @@ struct FastPairDeviceInfo {
     bool connected;
     uint32_t modelId;
     String deviceType;
-};
-
-struct FastPairModelInfo {
-    uint32_t modelId;
-    const char *name;
-    const char *deviceType;
 };
 
 // v3.1: Samsung MAC OUI detection
@@ -582,8 +587,11 @@ void showAttackResult(bool success, const char *message = nullptr);
 bool confirmAttack(const char *targetName);
 String selectTargetFromScan(const char *title);
 String selectMultipleTargetsFromScan(const char *title, std::vector<NimBLEAddress> &targets);
+
+// BLE Death Attack submenu (own entry in the Bluetooth menu).
+void showBleDeathMenu();
 String getScriptFromUser();
-NimBLEAddress parseAddress(const String &addressInfo);
+NimBLEAddress parseAddress(const String &addressInfo, uint8_t addressType = BLE_ADDR_PUBLIC);
 bool requireSimpleConfirmation(const char *message);
 int8_t showAdaptiveMessage(
     const char *line1, const char *btn1, const char *btn2, const char *btn3, uint16_t color,

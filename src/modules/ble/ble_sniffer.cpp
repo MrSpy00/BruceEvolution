@@ -9,6 +9,7 @@
 
 #if defined(LITE_VERSION)
 #include "ble_sniffer.h"
+#include "ble_names.h"
 #include "core/display.h"
 #include "core/mykeyboard.h"
 #include "core/radio_mem.h"
@@ -105,7 +106,7 @@ void BLE_Sniffer() {
                 pSnifferScan = nullptr;
             }
             if (bleInitialized) {
-                NimBLEDevice::deinit(true);
+                radioSafeBleDeinit();
                 bleInitialized = false;
             }
             break;
@@ -124,7 +125,7 @@ void BLE_Sniffer() {
                     pSnifferScan = NimBLEDevice::getScan();
                     if (!pSnifferScan) {
                         displayError("Failed to init scanner");
-                        NimBLEDevice::deinit(true);
+                        radioSafeBleDeinit();
                         break;
                     }
                     pSnifferScan->setActiveScan(true);
@@ -147,7 +148,7 @@ void BLE_Sniffer() {
 
                     SnifferPacket packet;
                     packet.address = String(device->getAddress().toString().c_str());
-                    packet.name = String(device->getName().c_str());
+                    packet.name = bleAdvertisementLabel(device);
                     if (packet.name.isEmpty()) packet.name = "Unknown";
                     packet.rssi = device->getRSSI();
                     packet.timestamp = String(millis() / 1000);

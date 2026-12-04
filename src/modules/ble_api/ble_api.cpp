@@ -112,7 +112,7 @@ void BLE_API::end() {
     // Last: this deletes the server object, so drop the pointer first.
     pServer = nullptr;
     Serial.println("[BLE_API] teardown: deinit");
-    BLEDevice::deinit(true); // clear all: releases every retained object
+    radioSafeBleDeinit(); // clear all: releases every retained object
     Serial.println("[BLE_API] teardown: done");
 }
 #endif

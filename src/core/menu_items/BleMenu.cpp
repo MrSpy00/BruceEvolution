@@ -36,6 +36,9 @@ void BleMenu::optionsMenu() {
     options.push_back({"BLE Spam", [=]() { spamMenu(); }});
 
 #if !defined(LITE_VERSION)
+    // Death Attack is its own entry: it is a standalone radio operation, not a
+    // sub-item of the attack suite, and it must be reachable in one keypress.
+    options.push_back({"BLE Death Attack", [=]() { showBleDeathMenu(); }});
     options.push_back({"BLE Suite", [=]() { BleSuiteMenu(); }});
     options.push_back({"Ninebot", [=]() { BLENinebot(); }});
     options.push_back({"Presenter mode", [=]() { PresenterMode(hid_ble, true); }});

@@ -121,7 +121,9 @@ void wg_setup() {
     padprintln("");
     padprintln("Syncing time...");
 
-    configTime(9 * 60 * 60, 0, "ntp.jst.mfeed.ad.jp", "ntp.nict.jp");
+    // Use the user's configured offset, not a hardcoded JST. WireGuard needs the
+    // clock to be roughly right for handshake timestamps, not to be in Tokyo.
+    configTime((long)(bruceConfig.tmz * 3600), bruceConfig.dst ? 3600 : 0, "pool.ntp.org", "time.cloudflare.com");
 
     padprintln("Initializing tunnel...");
     wg.begin(local_ip, private_key, endpoint_address, public_key, endpoint_port);

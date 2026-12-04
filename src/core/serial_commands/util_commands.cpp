@@ -9,6 +9,7 @@
 #include "modules/badusb_ble/ducky_typer.h"
 #ifdef BRUCE_EVOLUTION
 #include "modules/custom/evo_diag.h"
+#include "modules/ble/ble_death.h"
 #endif
 #include <globals.h>
 
@@ -427,6 +428,43 @@ uint32_t evoMemCallback(cmd *c) {
     evoDiagPrint(serialDevice);
     return true;
 }
+
+uint32_t evoBleScanCallback(cmd *c) {
+    Command cmd(c);
+    int seconds = cmd.getArgument("seconds").getValue().toInt();
+    if (seconds <= 0) seconds = 5;
+    evoDiagBleScan(serialDevice, seconds);
+    return true;
+}
+
+uint32_t evoBleDeathCallback(cmd *c) {
+    Command cmd(c);
+#if defined(LITE_VERSION)
+    serialDevice->println("evo_ble_death: not available in lite build");
+    return false;
+#else
+    String mode = cmd.getArgument("mode").getValue();
+    mode.trim();
+    mode.toLowerCase();
+
+    int seconds = cmd.getArgument("seconds").getValue().toInt();
+    if (seconds < 5) seconds = 5;
+    if (seconds > 120) seconds = 120;
+
+    BleDeathMode m = BLE_DEATH_LINK_DROP;
+    if (mode == "sweep") m = BLE_DEATH_SWEEP;
+    else if (mode == "flood") m = BLE_DEATH_FLOOD;
+    else if (mode == "mass") m = BLE_DEATH_MASS;
+    else if (mode == "drop") m = BLE_DEATH_LINK_DROP;
+    else {
+        serialDevice->println("usage: evo_ble_death sweep|drop|flood|mass [seconds]");
+        return false;
+    }
+
+    evoDiagBleDeath(serialDevice, (int)m, (unsigned long)seconds * 1000UL);
+    return true;
+#endif
+}
 #endif
 
 void createUtilCommands(SimpleCLI *cli) {
@@ -436,6 +474,11 @@ void createUtilCommands(SimpleCLI *cli) {
     cli->addCommand("free", freeCallback);
 #ifdef BRUCE_EVOLUTION
     cli->addCommand("evo_mem", evoMemCallback);
+    Command evoBleScan = cli->addCommand("evo_ble_scan", evoBleScanCallback);
+    evoBleScan.addPosArg("seconds", "5");
+    Command evoBleDeath = cli->addCommand("evo_ble_death", evoBleDeathCallback);
+    evoBleDeath.addPosArg("mode", "drop");
+    evoBleDeath.addPosArg("seconds", "10");
 #endif
     cli->addCommand("info,!,device_info", infoCallback);
     cli->addCommand("help,?,halp", helpCallback);

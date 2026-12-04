@@ -794,7 +794,7 @@ bool PN532KillerTools::disableBleDataTransfer() {
 
     if (pServer) {
         pServer->getAdvertising()->stop();
-        BLEDevice::deinit();
+        radioSafeBleDeinit();
     }
 
     pServer = nullptr;
