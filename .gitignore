@@ -79,3 +79,4 @@ CONTACT.md
 # Release staging (binaries are published as GitHub release assets)
 /release/
 t.py
+live.html
