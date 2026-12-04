@@ -26,7 +26,7 @@ BruceEvolution imajları: `v0.2` release asset'leri (SHA-256 `SHA256SUMS.txt` i�
 
 | Metrik | BruceEvolution full `0.2` | Resmi Bruce `1.17` | Fark (full vs 1.17) | BruceEvolution lite `0.2` | Resmi Bruce `1.16.1` (Apead tabanı) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Birleşik `.bin` | **4,751,120 B** | 4,801,984 B | **−50,864 B (-1,06 %)** | **2,846,720 B** | 4,379,856 B |
+| Birleşik `.bin` | **4,751,360 B** | 4,801,984 B | **-50,624 B (-1,05 %)** | **2,858,432 B** | 4,379,856 B |
 | Statik RAM (`.data+.bss`) | **130,700 B** | — (release ölçümü yok) | — | **114,700 B** | — |
 | Toplam heap | **269,595 B** | 268,531 B | **+1,064 B (+0,40 %)** | — | — |
 | Boş heap (boot) | **137,403 B** | 136,519 B | **+884 B (+0,65 %)** | — | — |
@@ -102,7 +102,7 @@ BruceEvolution images: `v0.2` release assets (SHA-256 in `SHA256SUMS.txt`).
 
 | Metric | BruceEvolution full `0.2` | Official Bruce `1.17` | Delta (full vs 1.17) | BruceEvolution lite `0.2` | Official Bruce `1.16.1` (Apead base) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Merged `.bin` | **4,751,120 B** | 4,801,984 B | **−50,864 B (-1,06 %)** | **2,846,720 B** | 4,379,856 B |
+| Merged `.bin` | **4,751,360 B** | 4,801,984 B | **-50,624 B (-1,05 %)** | **2,858,432 B** | 4,379,856 B |
 | Static RAM (`.data+.bss`) | **130,700 B** | not measured from release | — | **114,700 B** | — |
 | Total heap | **269,595 B** | 268,531 B | **+1,064 B (+0.40%)** | — | — |
 | Free heap (boot) | **137,403 B** | 136,519 B | **+884 B (+0.65%)** | — | — |

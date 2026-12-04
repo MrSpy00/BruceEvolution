@@ -1,4 +1,4 @@
-/*
+﻿/*
  * BLE Suite v3.1 - Complete BLE attack and analysis toolkit
  * Author: Ninja-jr
  * Version: 3.1
@@ -3372,7 +3372,7 @@ std::vector<FastPairDeviceInfo> FastPairExploitEngine::scanForFastPairDevices(in
 
     for (int i = 0; i < results.getCount(); i++) {
         const NimBLEAdvertisedDevice *device = results.getDevice(i);
-        String name = bleAdvertisementLabel(device);
+        String name = bleAdvertisementLabel(device, false);
         int rssi = device->getRSSI();
 
         uint32_t modelId = bleFastPairModelFromAdvertisement(device);
@@ -4310,7 +4310,7 @@ static bool bleScanDevices(const char *title) {
             if (!device) continue;
 
             String address = String(device->getAddress().toString().c_str());
-            String name = bleAdvertisementLabel(device);
+            String name = bleAdvertisementLabel(device, false);
             if (name.isEmpty() || name == "(null)" || name == "null" || name == "NULL") {
                 name = address;
             }
@@ -4351,9 +4351,14 @@ static bool bleScanDevices(const char *title) {
     // Devices that advertise no name are the common case. Read the standard
     // GATT Device Name / Model Number from a few of them so the list shows the
     // real product instead of a bare MAC. Bounded so the scan stays usable.
+    //
+    // The controller is still winding the scan down when this loop starts, and a
+    // connect issued in that window fails often enough to look random: the same
+    // device would resolve on one attempt and not the next. Let it settle first.
     const int MAX_NAME_LOOKUPS = 8;
     int lookedUp = 0;
     if (heap_caps_get_free_size(MALLOC_CAP_DEFAULT) > 20000) {
+        vTaskDelay(pdMS_TO_TICKS(120));
         for (size_t i = 0; i < scannerData.deviceAddresses.size() && lookedUp < MAX_NAME_LOOKUPS; i++) {
             if (scannerData.deviceNames[i] != scannerData.deviceAddresses[i]) continue;
             if (check(EscPress)) break;
@@ -4374,6 +4379,16 @@ static bool bleScanDevices(const char *title) {
                 if (label.length()) scannerData.setDeviceName(i, label);
             }
             lookedUp++;
+        }
+    }
+
+    // Everything that still shows its MAC gets an honest generic label now that
+    // GATT has had its chance: a bare MAC in the list looks like a lookup that
+    // failed, when in truth the device advertises nothing and refuses reads.
+    for (size_t i = 0; i < scannerData.deviceAddresses.size(); i++) {
+        if (scannerData.deviceNames[i] == scannerData.deviceAddresses[i] &&
+            scannerData.deviceAddressTypes[i] != BLE_ADDR_PUBLIC) {
+            scannerData.setDeviceName(i, "Random device");
         }
     }
 

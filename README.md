@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 <img src="docs/assets/bruceevolution-banner.png" alt="BruceEvolution — M5StickS3 ESP32-S3 firmware" width="100%">
 
@@ -100,8 +100,8 @@ PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) ile doğrulanmış fin
 | Metrik | `m5stack-sticks3-evolution` (`0.2`) | `m5stack-sticks3-evolution-lite` (`0.2`) | Stok `m5stack-sticks3` (referans) |
 | :--- | ---: | ---: | ---: |
 | **PIO RAM (`.data + .bss`)** | `130,772 B` (`%39.9`) | — | `131,884 B` (`%40.2`) |
-| **PIO Flash (8 MB)** | `4,684,335 B` (`%55.8`) | — | `4,743,859 B` (`%56.6`) |
-| **Birleşik `.bin` (`0x0`)** | `4,750,624 B` | `2,858,336 B` | `4,829,392 B` |
+| **PIO Flash (8 MB)** | `4,685,407 B` (`%55.9`) | — | `4,743,859 B` (`%56.6`) |
+| **Birleşik `.bin` (`0x0`)** | `4,751,360 B` | `2,858,432 B` | `4,829,392 B` |
 
 | Yayın Dosyası | SHA-256 |
 | :--- | :--- |
@@ -209,7 +209,7 @@ Measured with PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`):
 | :--- | ---: | ---: | ---: |
 | **PIO RAM (`.data + .bss`)** | `130,772 B` (`39.9%`) | — | `131,884 B` (`40.2%`) |
 | **PIO Flash (8 MB)** | `4,684,335 B` (`55.8%`) | — | `4,743,859 B` (`56.6%`) |
-| **Merged `.bin` (`0x0`)** | `4,750,624 B` | `2,858,336 B` | `4,829,392 B` |
+| **Merged `.bin` (`0x0`)** | `4,751,360 B` | `2,858,432 B` | `4,829,392 B` |
 
 > The stock column is a local reference build from the same source. Per-release checksums are published in `SHA256SUMS.txt`; see [docs/COMPARISON.md](docs/COMPARISON.md) for the measured comparison against the official release.
 

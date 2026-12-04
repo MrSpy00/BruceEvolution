@@ -1,4 +1,4 @@
-#include "evo_diag.h"
+﻿#include "evo_diag.h"
 
 #ifdef BRUCE_EVOLUTION
 
@@ -63,7 +63,7 @@ void evoDiagBleScan(SerialDevice *out, int seconds) {    if (!out) return;
     int unnamed = 0;
     for (int i = 0; i < count; i++) {
         const NimBLEAdvertisedDevice *dev = results.getDevice(i);
-        String label = bleAdvertisementLabel(dev);
+        String label = bleAdvertisementLabel(dev, false);
         out->printf(
             "[BLE] %s | %s | type=%u | rssi=%d\n",
             (label.length() ? label : String("<no name>")).c_str(),
@@ -90,6 +90,9 @@ void evoDiagBleScan(SerialDevice *out, int seconds) {    if (!out) return;
 
     scan->clearResults();
     scan->stop();
+    // Let the controller finish tearing the scan down before connecting for
+    // GATT, otherwise the same device resolves on one run and not the next.
+    vTaskDelay(pdMS_TO_TICKS(120));
     // Restore the caller's world: the diagnostic did not own this stack, so it
     // must not leave a controller allocated that the next feature has to fight.
     if (!wasInitialized) {
@@ -150,6 +153,9 @@ void evoDiagBleDeath(SerialDevice *out, int mode, unsigned long durationMs) {
     }
     scan->clearResults();
     scan->stop();
+    // Let the controller finish tearing the scan down before connecting for
+    // GATT, otherwise the same device resolves on one run and not the next.
+    vTaskDelay(pdMS_TO_TICKS(120));
 
     out->printf("[DEATH] %d target(s) from %d advertisement(s)\n", (int)targets.size(), count);
     if (targets.empty()) {

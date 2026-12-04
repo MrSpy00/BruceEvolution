@@ -32,7 +32,10 @@ String bleSanitizeName(const String &raw, size_t maxLen = 26);
 // Best label available without connecting: advertised name -> FastPair model
 // -> manufacturer/appearance/OUI. May return "" when the device reveals
 // nothing; callers should then show the MAC.
-String bleAdvertisementLabel(const NimBLEAdvertisedDevice *device);
+// Display label for a device that advertises no name. `allowGenericLabel`
+// controls the final fallback ("Random device"): pass false from a caller that
+// is about to try GATT, so a generic label never masks a real name.
+String bleAdvertisementLabel(const NimBLEAdvertisedDevice *device, bool allowGenericLabel = true);
 
 // Short-lived GATT connection that reads Device Name (0x2A00), Model Number
 // (0x2A24) and Manufacturer Name (0x2A29). Fills the non-empty outputs and

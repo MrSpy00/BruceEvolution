@@ -253,7 +253,7 @@ String bleSanitizeName(const String &raw, size_t maxLen) {
     return out;
 }
 
-String bleAdvertisementLabel(const NimBLEAdvertisedDevice *device) {
+String bleAdvertisementLabel(const NimBLEAdvertisedDevice *device, bool allowGenericLabel) {
     if (!device) return "";
 
     String name = bleSanitizeName(String(device->getName().c_str()));
@@ -298,6 +298,14 @@ String bleAdvertisementLabel(const NimBLEAdvertisedDevice *device) {
     if (vendor.length() && type.length()) return vendor + " " + type;
     if (vendor.length()) return vendor + " device";
     if (type.length()) return type;
+
+    // Last resort that is still informative: the BLE address type tells the user
+    // what kind of device this is even when nothing else is advertised. A public
+    // address is a fixed, vendor-assigned identity; a random one is a phone,
+    // wearable or beacon hiding its identity. Showing "Random device" beats
+    // showing a bare MAC, which reads like a failure. Callers that will try GATT
+    // pass false, so this never masks a real name that a connection would find.
+    if (allowGenericLabel && device->getAddressType() != BLE_ADDR_PUBLIC) return "Random device";
     return "";
 }
 
@@ -355,20 +363,23 @@ bool bleResolveGattIdentity(
 
     // Two short attempts beat one long one: headphones often accept the second
     // connect right after dropping the first, and a 1.4 s timeout was shorter
-    // than a slow phone's page scan interval.
+    // than a slow phone's page scan interval. The third attempt matters for
+    // devices that only wake their GATT server when the last link dropped.
     client->setConnectTimeout(timeoutMs);
     client->setConnectRetries(0);
     bool connected = client->connect(address, true);
-    if (!connected) {
-        // A failed connect leaves the pending connection attempt in the host;
-        // retrying on the same client object fails with "already connecting".
-        // Delete and recreate it for the second try.
+    for (int attempt = 0; !connected && attempt < 3; attempt++) {
+        // A failed connect leaves the pending attempt in the host; retrying on
+        // the same client object fails with "already connecting". Recreate it.
         NimBLEDevice::deleteClient(client);
-        delay(120);
+        // Back off progressively: the first retry catches a controller still
+        // winding down the scan, the last one catches a device whose GATT server
+        // only wakes after its previous link timed out.
+        delay(120 + attempt * 130);
         client = NimBLEDevice::createClient();
         if (!client) return false;
-        client->setConnectTimeout(timeoutMs);
-        client->setConnectRetries(1);
+        client->setConnectTimeout(timeoutMs + attempt * 400);
+        client->setConnectRetries(attempt + 1);
         connected = client->connect(address, true);
     }
 

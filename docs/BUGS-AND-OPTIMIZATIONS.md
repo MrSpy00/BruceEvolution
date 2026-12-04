@@ -361,3 +361,14 @@ Bu bölüm, BLE ekranlarında cihazların yalnızca MAC göstermesi, rastgele ad
 | `evo_ble_death drop 6` x4 | heap `83495 -> 88367` (48 B), sizinti yok |
 | `evo_ble_death sweep 6` (nRF24 yok) | `SWEEP needs an NRF24 module (not detected)` durust mesaji |
 | `evo_ble_scan 8` | 5-6 cihaz, `[BLE-GATT] ... -> name=QCY MeloBuds Pro` |
+
+### 5.11 v0.5 - Isim gostermeme (ciplak MAC) sorununun kapanisi
+
+- **Belirti:** Bazi cihazlar listede isim yerine yalnizca MAC ile gorunuyordu; ayni cihaz bir taramada isimli, digerinde ciplak MAC olabiliyordu.
+- **Kok neden 1 (kararsiz GATT):** Tarama bittikten hemen sonra `connect()` deneniyordu; denetleyici hala taramayi kapatmakla mesgulken baglanti sik sik reddediliyordu. Bu yuzden ayni cihaz bir turda cozulup digerinde cozulmuyordu.
+  - **Duzeltme:** `bleScanDevices()` ve `evoDiagBleScan()` tarama sonrasi 120 ms settle bekler. `bleResolveGattIdentity()` artik 4 deneme yapar (ilk + 3 yeniden olusturma), gecikme kademeli artar (120/250/380 ms), zaman asimi da artar (1400/1800/2200/2600 ms).
+  - **Olcum (cihaz):** `evo_ble_scan 6` x5 -> **4/5** cozumleme (onceden 1/2, kararsiz). Boot sonrasi ilk tur kacirma normal (yigin yeni aciliyor).
+- **Kok neden 2 (ciplak MAC):** Reklamda isim yok, GATT okumasi reddedildi ve OUI tablosunda kayit yok -> etiket bos kaliyordu.
+  - **Duzeltme:** `bleAdvertisementLabel(device, allowGenericLabel)` artik adres tipine gore durust bir etiket uretir: public adres -> sirket atanmis sabit kimlik, random adres -> "Random device". GATT deneyecek cagiranlar `false` gecer, boylece generic etiket gercek ismi maskelemez.
+  - `selectTargetFromScan()` GATT turundan sonra hala MAC gosteren random adresli cihazlara "Random device" atar; `ble_common.cpp` `ble_scan()` menusu de ayni mantigi kullanir.
+- **Dogrulama:** Ayni odada `c0:1e:7c:c5:ff:46` -> `name=QCY H4-APP` (3 turda), `34:c7:db:5b:e9:e6` -> `Microsoft device` (company ID), Apple cihazlari -> `Apple device` (company ID).

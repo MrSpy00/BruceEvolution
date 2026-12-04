@@ -1,4 +1,4 @@
-#include "ble_common.h"
+﻿#include "ble_common.h"
 #include "ble_names.h"
 #include "core/mykeyboard.h"
 #include "core/radio_mem.h"
@@ -235,7 +235,7 @@ void ble_scan() {
             String bt_address;
             String bt_signal;
 
-            bt_name = bleAdvertisementLabel(advertisedDevice);
+            bt_name = bleAdvertisementLabel(advertisedDevice, false);
             bt_address = advertisedDevice->getAddress().toString().c_str();
             bt_signal = String(advertisedDevice->getRSSI());
 
@@ -255,9 +255,12 @@ void ble_scan() {
                 }
             }
 
-            if (bt_name.isEmpty()) bt_name = "<no name>";
-            else bt_title = bt_name;
-            if (bt_title.isEmpty()) bt_title = bt_address;
+            // Label the device honestly instead of showing a bare MAC: a
+            // random address means a phone/wearable hiding its identity.
+            if (bt_name.isEmpty())
+                bt_name = (advertisedDevice->getAddressType() != BLE_ADDR_PUBLIC) ? "Random device"
+                                                                                  : "<no name>";
+            bt_title = bt_name;
 
             if (options.size() < MAX_DISPLAY_DEVICES) {
                 options.emplace_back(bt_title.c_str(), [=]() { ble_info(bt_name, bt_address, bt_signal); });
