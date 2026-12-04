@@ -270,7 +270,7 @@ Bu bölüm, BLE ekranlarında cihazların yalnızca MAC göstermesi, rastgele ad
 - Coredump bölgesi (`0x7F0000`) temizlendi ve doğrulandı.
 - `evo_ble_scan <saniye>` teşhis komutu eklendi (yalnızca `BRUCE_EVOLUTION`).
 
-### 5.8 v0.3 - Tarama Kapsami, Isim Tutarliligi, Saat ve BLE Death Attack
+### 5.8 v0.2 - Tarama Kapsami, Isim Tutarliligi, Saat ve BLE Death Attack
 
 #### BLE taramasi cihaz kaybediyordu (kritik)
 
@@ -318,7 +318,7 @@ Bu bölüm, BLE ekranlarında cihazların yalnızca MAC göstermesi, rastgele ad
 
 - `updateBLEJammer()` tanimliydi ama **hicbir yerden cagrilmiyordu**; yani `BLE_JAM_HOP_ADV` / `BLE_JAM_HOP_ALL` modlari tek frekansta kaliyordu. Menu artik jammer dongusunde her turda `updateBLEJammer()` cagirir, ekranda gercek kanal ve sure gosterilir, herhangi bir tusa basinca durur.
 
-### 5.9 v0.3 Derleme Metrikleri (uc hedef)
+### 5.9 v0.2 Derleme Metrikleri (uc hedef)
 
 | Hedef Ortam | Birlesik `.bin` | PIO Flash | PIO RAM | SHA-256 |
 | :--- | ---: | ---: | ---: | :--- |
@@ -329,7 +329,7 @@ Bu bölüm, BLE ekranlarında cihazların yalnızca MAC göstermesi, rastgele ad
 - `ble_death` yalnizca `!LITE_VERSION` derlemesinde yer alir; lite'ta `evo_ble_death` komutu "not available in lite build" doner, `BLE Suite` menuleri derlenmez.
 - Stok `m5stack-sticks3` ortami degismeden derlenir (kontrol amacli, cihaza yazilmaz).
 
-### 5.10 v0.4 - BLE Death Attack yerlesimi ve akis duzeltmeleri
+### 5.10 v0.2 - BLE Death Attack yerlesimi ve akis duzeltmeleri
 
 #### Death Attack ana Bluetooth menusune tasindi
 
@@ -365,7 +365,7 @@ Bu bölüm, BLE ekranlarında cihazların yalnızca MAC göstermesi, rastgele ad
 | `evo_ble_death sweep 6` (nRF24 yok) | `SWEEP needs an NRF24 module (not detected)` durust mesaji |
 | `evo_ble_scan 8` | 5-6 cihaz, `[BLE-GATT] ... -> name=QCY MeloBuds Pro` |
 
-### 5.11 v0.5 - Isim gostermeme (ciplak MAC) sorununun kapanisi
+### 5.11 v0.2 - Isim gostermeme (ciplak MAC) sorununun kapanisi
 
 - **Belirti:** Bazi cihazlar listede isim yerine yalnizca MAC ile gorunuyordu; ayni cihaz bir taramada isimli, digerinde ciplak MAC olabiliyordu.
 - **Kok neden 1 (kararsiz GATT):** Tarama bittikten hemen sonra `connect()` deneniyordu; denetleyici hala taramayi kapatmakla mesgulken baglanti sik sik reddediliyordu. Bu yuzden ayni cihaz bir turda cozulup digerinde cozulmuyordu.
@@ -376,7 +376,7 @@ Bu bölüm, BLE ekranlarında cihazların yalnızca MAC göstermesi, rastgele ad
   - `selectTargetFromScan()` GATT turundan sonra hala MAC gosteren random adresli cihazlara "Random device" atar; `ble_common.cpp` `ble_scan()` menusu de ayni mantigi kullanir.
 - **Dogrulama:** Ayni odada `c0:1e:7c:c5:ff:46` -> `name=QCY H4-APP` (3 turda), `34:c7:db:5b:e9:e6` -> `Microsoft device` (company ID), Apple cihazlari -> `Apple device` (company ID).
 
-### 5.12 v0.6 - nRF24 guc profili (kapasitorsuz modul destegi)
+### 5.12 v0.2 - nRF24 guc profili (kapasitorsuz modul destegi)
 
 - **Belirti:** PA+LNA nRF24 modulu, VCC-GND arasinda ayristirma kondansatoru olmadan TX sirasinda ani akim cekiyor; 3V3 rayi coktugu icin ESP32 brownout reset atiyor. Kullanici menuye girip taramayi baslattiginda cihaz kendini yeniden baslatiyor ve hicbir ozellik kullanilamiyordu. Alternatif olarak modul `NRF24 not found` veriyordu.
 - **Kok neden:** `RF24_PA_MAX` ile her TX darbesi tepe akim cekiyor. Kondansator bu darbeyi emmek icin var; yoksa ray coker. Yazilim hicbir sekilde bu duruma uyum saglamiyordu - tek profil, tek guc seviyesi.
