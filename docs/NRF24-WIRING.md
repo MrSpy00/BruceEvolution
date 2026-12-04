@@ -175,6 +175,17 @@ NRF24 > Power: No capacitor      ← düşük güç, güvenli çalışma
 
 **Doğrulama:** `NRF24 > NRF Jammer` ekranında `POWER: Low (no cap)` satırı görünür.
 
+### Jammer çalışırken anlık güç değişimi
+
+Menüden çıkmadan, saldırıyı durdurmadan güç profilini değiştirebilirsin:
+
+| Tuş | İşlev |
+| :--- | :--- |
+| `Sel` (tek basış) | Hop modunu değiştirir (Sequential ↔ FHSS) |
+| **`Sel` (hızlı çift basış, <400 ms)** | **Güç profilini anında değiştirir** ve taşıyıcıyı yerinde yeniden kurar |
+
+Çift basışta tek basışın hop değiştirmesi **ertelenir**, böylece çift basış yan etki bırakmaz. Ekrandaki `POWER:` satırı anında güncellenir. Cihazı yeniden başlatmak, menüden çıkmak veya saldırıyı durdurmak gerekmez.
+
 Seri CLI'den:
 
 ```sh

@@ -85,6 +85,7 @@ BLE API, cihazı NimBLE üzerinden programlanabilir bir hedefe dönüştürür. 
 - **MouseJack:** Zafiyetli Logitech/Microsoft kablosuz dongle taraması ve havadan HID tuş enjeksiyonu.
 - **NRF Jammer:** BLE, Wi-Fi, Bluetooth veya tüm 2.4 GHz kanallarında kanal süpürme. Ekranın `POWER:` satırı aktif güç profilini gösterir.
 - **Power: Capacitor ok / No capacitor:** v0.2 ile gelen güç profili. Modülünü ilk kez açtığında cihaz bir kez sorar ve cevabı kaydeder. Kapasitörsüz modül için `No capacitor` seç; TX gücü ve hop hızı düşer ama cihaz brownout reset atmaz. Ayrıca modül TX sırasında düşerse jammer otomatik olarak radyoyu yeniden başlatır.
+  - **Jammer çalışırken anlık değişim:** `Sel` tek basış = hop modu, `Sel` **hızlı çift basış** = güç profili. Menüden çıkmadan, saldırıyı durdurmadan değişir; ekrandaki `POWER:` satırı anında güncellenir.
 - **Config pins:** `CSN=G8`, `CE=G1` ayarlıdır. (`Config` içindeki preset seçimi v0.2'de artık CC1101 pinlerini bozmaz.)
 - **Ayrıntılı kablolama:** [NRF24-WIRING.md](NRF24-WIRING.md) — fiziksel pin dizilimi, pin 1 tespiti, kapasitör lehimleme.
 

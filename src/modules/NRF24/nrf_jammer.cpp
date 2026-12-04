@@ -96,6 +96,11 @@ void nrf_jammer() {
         bool safetyTimeoutReached = false;
         unsigned long jamStartMs = millis();
         uint8_t shuffled_idx[124];
+#ifdef BRUCE_EVOLUTION
+        // Set when the live power switch changes the profile; persisted once on
+        // exit so rapid flipping never writes flash more than once.
+        bool powerProfileDirty = false;
+#endif
         if (CHECK_NRF_SPI(mode)) {
 #ifdef BRUCE_EVOLUTION
             NRFradio.setPALevel(nrf24PowerLevel());
@@ -159,7 +164,11 @@ void nrf_jammer() {
 #endif
                 padprintln("");
                 padprintln("> Switch Mode: Next/Prev");
+#ifdef BRUCE_EVOLUTION
+                padprintln("> Hop: Sel   Power: Sel x2");
+#else
                 padprintln("> Hop Mode: Sel");
+#endif
                 padprintln("> Exit: Esc");
 
                 tft.drawRoundRect(5, 5, tftWidth - 10, tftHeight - 10, 5, bruceConfig.priColor);
@@ -226,6 +235,40 @@ void nrf_jammer() {
                 redraw = true;
             }
             if (check(EscPress)) break;
+#ifdef BRUCE_EVOLUTION
+            // Live power switch, no exit and no reboot. Sel keeps its original
+            // job (hop mode) on a single tap; a second tap within 400 ms flips
+            // the power profile and re-arms the carrier in place. The single-tap
+            // action is deferred until the window closes, so a double tap never
+            // also changes the hop mode as a side effect.
+            static unsigned long pendingSelMs = 0;
+            if (check(SelPress)) {
+                unsigned long now = millis();
+                if (pendingSelMs != 0 && now - pendingSelMs < 400) {
+                    pendingSelMs = 0;
+                    // In-memory only while the jammer runs: flipping the profile a
+                    // few times a session must not burn a flash write each time.
+                    // The value is persisted once when the screen exits.
+                    bruceConfig.nrf24PowerProfile = nrf24LowSagMode() ? 0 : 1;
+                    powerProfileDirty = true;
+                    if (CHECK_NRF_SPI(mode)) {
+                        NRFradio.setPALevel(nrf24PowerLevel());
+                        nrf24BeginCarrier(modes[modeIndex].channels[ch_idx]);
+                    }
+                    redraw = true;
+                } else {
+                    pendingSelMs = now;
+                }
+            }
+            if (pendingSelMs != 0 && millis() - pendingSelMs >= 400) {
+                pendingSelMs = 0;
+                hopping_mode++;
+                if (hopping_mode > 1) hopping_mode = 0;
+                hopIndex = 0;
+                need_reshuffle = true;
+                redraw = true;
+            }
+#else
             if (check(SelPress)) {
                 hopping_mode++;
                 if (hopping_mode > 1) hopping_mode = 0;
@@ -233,6 +276,7 @@ void nrf_jammer() {
                 need_reshuffle = true;
                 redraw = true;
             }
+#endif
         }
 
  if (CHECK_NRF_SPI(mode)) {
@@ -241,6 +285,12 @@ void nrf_jammer() {
 
         }
         if ((CHECK_NRF_UART(mode)) || (CHECK_NRF_BOTH(mode))) { NRFSerial.println("OFF"); }
+
+#ifdef BRUCE_EVOLUTION
+        // Persist the live power switch once, after the screen and the radio are
+        // shut down, so flipping the profile mid-jam costs no flash write.
+        if (powerProfileDirty) bruceConfig.setNrf24PowerProfile(bruceConfig.nrf24PowerProfile);
+#endif
 
         if (safetyTimeoutReached) { displayWarning("Safety timeout (30s) reached", true); }
 
