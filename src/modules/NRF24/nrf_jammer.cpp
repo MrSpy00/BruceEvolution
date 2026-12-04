@@ -154,7 +154,13 @@ void nrf_jammer() {
             if (redraw) {
                 drawMainBorderWithTitle("NRF JAMMER", false);
                 printSubtitle("NRF function Jammer");
+#ifdef BRUCE_EVOLUTION
+                padprintln(
+                    "STATUS : " + String(NRFOnline) + (NRFOnline > 0 ? " ACTIVE" : " LOST")
+                );
+#else
                 padprintln("STATUS : " + String(NRFOnline) + " ACTIVE");
+#endif
                 String _modeName = String(modes[modeIndex].name) + "            ";
                 _modeName = _modeName.substring(0, 13);
                 padprintln("MODE : " + _modeName);
@@ -211,10 +217,18 @@ void nrf_jammer() {
                 static unsigned long lastRecoverMs = 0;
                 if (millis() - lastRecoverMs > 2000) {
                     lastRecoverMs = millis();
-                    if (!NRFradio.isChipConnected() && nrf24RecoverAfterBrownout()) {
-                        NRFradio.setPALevel(nrf24PowerLevel());
-                        nrf24BeginCarrier(modes[modeIndex].channels[ch_idx]);
-                        redraw = true;
+                    if (!NRFradio.isChipConnected()) {
+                        if (nrf24RecoverAfterBrownout()) {
+                            NRFradio.setPALevel(nrf24PowerLevel());
+                            nrf24BeginCarrier(modes[modeIndex].channels[ch_idx]);
+                            redraw = true;
+                        } else {
+                            // Re-init failed: the radio is gone for real (wiring,
+                            // power or a dead module). Say so instead of jamming
+                            // a silent radio and reporting an active status.
+                            NRFOnline = 0;
+                            redraw = true;
+                        }
                     }
                 }
 #endif
