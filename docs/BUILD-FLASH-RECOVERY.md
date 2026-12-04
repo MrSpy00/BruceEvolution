@@ -166,6 +166,6 @@ Bilgisayarında `esptool` veya `pio` kurulu değilse Chrome/Edge/Brave üzerinde
 - Bağlantı görseli `releases/latest/download/...` üzerinden çeker, yani **sürüm numarası güncellenmeden hep en yeni imajı** indirir.
 - `offset=0x0` (birleşik fabrika imajı) ve `erase=1` (8 MB tam silme) hazır gelir.
 - `Bağlan` → portu seç → `Flaşlamayı Başlat`. Sonrasında `Seri Monitör` sekmesinden `115200` baud ile açılış logunu izleyebilirsin.
-- Hafif sürüm için adres sonundaki dosya adını `BruceEvolution-m5stack-sticks3-lite.bin` yap.
+- Hafif sürüm: [Lite bağlantısı](https://www.everythinghub.com.tr/tools/aegisflasher?flash=https%3A%2F%2Fgithub.com%2FMrSpy00%2FBruceEvolution%2Freleases%2Flatest%2Fdownload%2FBruceEvolution-m5stack-sticks3-lite.bin&offset=0x0&erase=1) — yalnızca dosya adı değişir, akış aynıdır.
 
 **Resmi Bruce (başka kartlar için):** `https://bruce.computer/flasher` — hedef olarak **M5StickS3** seç, **Erase Flash** kutucuğunu işaretle ve kurulumu tamamla.

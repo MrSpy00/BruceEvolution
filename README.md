@@ -22,7 +22,7 @@
 
 **aegisSoft** ([aegissoft.com.tr](https://aegissoft.com.tr)) · **MrSpy00** ([github.com/MrSpy00/BruceEvolution](https://github.com/MrSpy00/BruceEvolution))
 
-**⚡ Tarayıcıdan flashla / Flash from your browser:** [aegisFlasher — BruceEvolution](https://www.everythinghub.com.tr/tools/aegisflasher?flash=https%3A%2F%2Fgithub.com%2FMrSpy00%2FBruceEvolution%2Freleases%2Flatest%2Fdownload%2FBruceEvolution-m5stack-sticks3.bin&offset=0x0&erase=1)
+**⚡ Tarayıcıdan flashla / Flash from your browser:** [Tam sürüm / Full](https://www.everythinghub.com.tr/tools/aegisflasher?flash=https%3A%2F%2Fgithub.com%2FMrSpy00%2FBruceEvolution%2Freleases%2Flatest%2Fdownload%2FBruceEvolution-m5stack-sticks3.bin&offset=0x0&erase=1) &nbsp;·&nbsp; [Lite](https://www.everythinghub.com.tr/tools/aegisflasher?flash=https%3A%2F%2Fgithub.com%2FMrSpy00%2FBruceEvolution%2Freleases%2Flatest%2Fdownload%2FBruceEvolution-m5stack-sticks3-lite.bin&offset=0x0&erase=1)
 
 </div>
 
