@@ -4355,12 +4355,34 @@ static bool bleScanDevices(const char *title) {
     // The controller is still winding the scan down when this loop starts, and a
     // connect issued in that window fails often enough to look random: the same
     // device would resolve on one attempt and not the next. Let it settle first.
+    // Rank unnamed GATT lookup candidates by strongest RSSI so nearby phones and
+    // wearables resolve reliably instead of timing out on -95 dBm beacons.
     const int MAX_NAME_LOOKUPS = 8;
     int lookedUp = 0;
     if (heap_caps_get_free_size(MALLOC_CAP_DEFAULT) > 20000) {
         vTaskDelay(pdMS_TO_TICKS(120));
-        for (size_t i = 0; i < scannerData.deviceAddresses.size() && lookedUp < MAX_NAME_LOOKUPS; i++) {
+        std::vector<size_t> unnamedIdx;
+        for (size_t i = 0; i < scannerData.deviceAddresses.size(); i++) {
             if (scannerData.deviceNames[i] != scannerData.deviceAddresses[i]) continue;
+            NimBLEAddress addr(
+                std::string(scannerData.deviceAddresses[i].c_str()), scannerData.deviceAddressTypes[i]
+            );
+            String cached = bleCacheLookupName(addr);
+            if (cached.length()) {
+                scannerData.setDeviceName(i, cached);
+                continue;
+            }
+            if (i < scannerData.deviceRssi.size() && scannerData.deviceRssi[i] > -92) {
+                unnamedIdx.push_back(i);
+            }
+        }
+        std::sort(unnamedIdx.begin(), unnamedIdx.end(), [&](size_t a, size_t b) {
+            return scannerData.deviceRssi[a] > scannerData.deviceRssi[b];
+        });
+
+        const int planned = min((int)unnamedIdx.size(), MAX_NAME_LOOKUPS);
+        for (int k = 0; k < planned; k++) {
+            size_t i = unnamedIdx[k];
             if (check(EscPress)) break;
 
             String gattName, model, vendor;
@@ -4368,7 +4390,7 @@ static bool bleScanDevices(const char *title) {
                 std::string(scannerData.deviceAddresses[i].c_str()), scannerData.deviceAddressTypes[i]
             );
             showAttackProgress(
-                String("Reading name " + String(lookedUp + 1) + "/" + String(MAX_NAME_LOOKUPS) + "...")
+                String("Reading name " + String(lookedUp + 1) + "/" + String(planned) + "...")
                     .c_str(),
                 TFT_WHITE
             );

@@ -3,7 +3,10 @@
 #include "core/wifi/wifi_common.h" //to return MAC addr
 #include "scrollableTextArea.h"
 #include <Preferences.h>
+#include <cmath>
 #include <globals.h>
+#include <stdlib.h>
+#include <time.h>
 
 /*********************************************************************
 **  Function: backToMenu
@@ -59,10 +62,24 @@ void updateClockTimezone() {
         ntpStarted = true;
     }
 
-    // Offset must be applied before update() so getEpochTime() returns local
-    // time in one step instead of mixing a stale offset with a fresh epoch.
-    timeClient.setTimeOffset(bruceConfig.tmz * 3600);
-    if (!timeClient.update()) {
+    // Offset must be applied before reading getEpochTime() so local time is
+    // computed cleanly, using rounded float seconds for half/quarter-hour zones.
+    timeClient.setTimeOffset((long)lroundf(bruceConfig.tmz * 3600.0f));
+    bool synced = timeClient.forceUpdate();
+#ifdef BRUCE_EVOLUTION
+    if (!synced) {
+        const char *fallbacks[] = {"time.cloudflare.com", "time.google.com"};
+        for (const char *srv : fallbacks) {
+            timeClient.setPoolServerName(srv);
+            if (timeClient.forceUpdate()) {
+                synced = true;
+                break;
+            }
+        }
+        timeClient.setPoolServerName("pool.ntp.org");
+    }
+#endif
+    if (!synced) {
         Serial.println("[clock] NTP update failed, keeping current time");
         displayWarning("NTP sync failed", true);
         return;
@@ -76,8 +93,13 @@ void updateClockTimezone() {
 
     localTime = epoch + (bruceConfig.dst ? 3600 : 0);
 
+    // Keep POSIX TZ at UTC0 because rtc / settimeofday hold already-offset local
+    // epoch; leaving another TZ set by SNTP/WireGuard would double-shift localtime().
+    setenv("TZ", "UTC0", 1);
+    tzset();
+
 #if defined(HAS_RTC)
-    struct tm *timeinfo = localtime(&localTime);
+    struct tm *timeinfo = gmtime(&localTime);
     RTC_TimeTypeDef TimeStruct;
     TimeStruct.Hours = timeinfo->tm_hour;
     TimeStruct.Minutes = timeinfo->tm_min;
@@ -92,6 +114,9 @@ void updateClockTimezone() {
     // Update Internal clock to system time
     struct timeval tv = {.tv_sec = localTime};
     settimeofday(&tv, nullptr);
+#ifdef BRUCE_EVOLUTION
+    persistClockEpoch();
+#endif
 }
 
 #if !defined(HAS_RTC)
@@ -125,6 +150,8 @@ static void time_persist_task(void *param) {
 // Restore the last-saved time from NVS (if plausible) and start the periodic
 // save task. Call once from init_clock() on boards without an RTC.
 void restorePersistedClock() {
+    setenv("TZ", "UTC0", 1);
+    tzset();
     Preferences prefs;
     if (prefs.begin(CLOCK_PERSIST_NS, true)) { // read-only
         uint32_t epoch = prefs.getULong(CLOCK_PERSIST_KEY, 0);
@@ -134,9 +161,52 @@ void restorePersistedClock() {
             clock_set = true;
             struct timeval tv = {.tv_sec = (time_t)epoch};
             settimeofday(&tv, nullptr);
+            updateTimeStr(rtc.getTimeStruct());
         }
     }
     xTaskCreate(time_persist_task, "clockSave", 4096, NULL, 1, NULL);
+}
+#endif
+
+#ifdef BRUCE_EVOLUTION
+void persistClockEpoch() {
+#if !defined(HAS_RTC)
+    if (!clock_set) return;
+    Preferences prefs;
+    if (prefs.begin(CLOCK_PERSIST_NS, false)) {
+        prefs.putULong(CLOCK_PERSIST_KEY, (uint32_t)rtc.getEpoch());
+        prefs.end();
+    }
+#endif
+}
+
+void adjustClockOffset(int32_t deltaSeconds) {
+    if (!clock_set || deltaSeconds == 0) return;
+    setenv("TZ", "UTC0", 1);
+    tzset();
+#if !defined(HAS_RTC)
+    int64_t nextEpoch = (int64_t)rtc.getEpoch() + deltaSeconds;
+    if (nextEpoch < 0) return;
+    rtc.setTime((unsigned long)nextEpoch);
+    updateTimeStr(rtc.getTimeStruct());
+    struct timeval tv = {.tv_sec = (time_t)nextEpoch};
+    settimeofday(&tv, nullptr);
+    persistClockEpoch();
+#else
+    struct timeval tv = {};
+    gettimeofday(&tv, nullptr);
+    tv.tv_sec += deltaSeconds;
+    settimeofday(&tv, nullptr);
+    struct tm *tmNow = gmtime(&tv.tv_sec);
+    if (tmNow) {
+        RTC_TimeTypeDef ts;
+        ts.Hours = tmNow->tm_hour;
+        ts.Minutes = tmNow->tm_min;
+        ts.Seconds = tmNow->tm_sec;
+        _rtc.SetTime(&ts);
+        updateTimeStr(_rtc.getTimeStruct());
+    }
+#endif
 }
 #endif
 

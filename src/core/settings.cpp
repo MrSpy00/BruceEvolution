@@ -900,12 +900,28 @@ void setClock() {
         {"Set Time Manually",                                                    [&]() { bruceConfig.setAutomaticTimeUpdateViaNTP(false); }},
         {("Daylight Savings " + String(bruceConfig.dst ? "On" : "Off")).c_str(),
          [&]() {
-             bruceConfig.setDST(!bruceConfig.dst);
+             bool nextDst = !bruceConfig.dst;
+             bruceConfig.setDST(nextDst);
+#ifdef BRUCE_EVOLUTION
+             if (wifiConnected || WiFi.getMode() != WIFI_MODE_NULL) {
+                 updateClockTimezone();
+             } else {
+                 adjustClockOffset(nextDst ? 3600 : -3600);
+             }
+#else
              updateClockTimezone();
+#endif
              returnToMenu = true;
          }                                                                                                                                 },
         {(bruceConfig.clock24hr ? "24-Hour Format" : "12-Hour Format"),          [&]() {
              bruceConfig.setClock24Hr(!bruceConfig.clock24hr);
+#ifdef BRUCE_EVOLUTION
+#if defined(HAS_RTC)
+             updateTimeStr(_rtc.getTimeStruct());
+#else
+             updateTimeStr(rtc.getTimeStruct());
+#endif
+#endif
              returnToMenu = true;
          }                                                          }
     };
@@ -980,10 +996,10 @@ void setClock() {
         }
 
 #else
-        constexpr float timezoneOffsets[] = {-12, -11, -10,  -9.5, -9,  -8,    -7, -6, -5,   -4,
-                                             -3,  -2,  -1,   0,    0.5, 1,     2,  3,  3.5,  4,
-                                             4.5, 5,   5.5,  5.75, 6,   6.5,   7,  8,  8.75, 9,
-                                             9.5, 10,  10.5, 11,   12,  12.75, 13, 14};
+        constexpr float timezoneOffsets[] = {-12, -11, -10, -9.5, -9,  -8,   -7,   -6, -5, -4,
+                                             -3.5, -3, -2,  -1,   0,   1,    2,    3,  3.5, 4,
+                                             4.5,  5,  5.5, 5.75, 6,   6.5,  7,    8,  8.75, 9,
+                                             9.5,  10, 10.5, 11,  12,  12.75, 13,  14};
 
         int idx = 0;
         int i = 0;
@@ -1002,22 +1018,42 @@ void setClock() {
 
         addOptionToMainMenu();
 
-        loopOptions(options, idx);
+        if (loopOptions(options, idx) < 0 || returnToMenu) return;
 
         updateClockTimezone();
 
     } else {
-        int hr, mn, am = 0; // Initialize am to default value
+        int hr = 0, mn = 0, hour24 = 0;
         options = {};
-        for (int i = 0; i < 12; i++) {
-            String tmp = String(i < 10 ? "0" : "") + String(i);
-            options.push_back({tmp.c_str(), [&]() { delay(1); }});
+        if (bruceConfig.clock24hr) {
+            for (int i = 0; i < 24; i++) {
+                String tmp = String(i < 10 ? "0" : "") + String(i);
+                options.push_back({tmp.c_str(), [&]() { delay(1); }});
+            }
+            hr = loopOptions(options, MENU_TYPE_SUBMENU, "Set Hour (24h)");
+            options.clear();
+            if (hr < 0) return; // Esc cancels manual time set
+            hour24 = hr;
+        } else {
+            for (int i = 0; i < 12; i++) {
+                int disp = (i == 0) ? 12 : i;
+                String tmp = String(disp < 10 ? "0" : "") + String(disp);
+                options.push_back({tmp.c_str(), [&]() { delay(1); }});
+            }
+            hr = loopOptions(options, MENU_TYPE_SUBMENU, "Set Hour");
+            options.clear();
+            if (hr < 0) return; // Esc cancels manual time set
+
+            int am = 0;
+            options = {
+                {"AM", [&]() { am = 0; } },
+                {"PM", [&]() { am = 12; }},
+            };
+            if (loopOptions(options) < 0) return; // Esc cancels manual time set
+            hour24 = (hr % 12) + am;
         }
 
-        hr = loopOptions(options, MENU_TYPE_SUBMENU, "Set Hour");
         options.clear();
-        if (hr < 0) return; // Esc cancels manual time set
-
         for (int i = 0; i < 60; i++) {
             String tmp = String(i < 10 ? "0" : "") + String(i);
             options.push_back({tmp.c_str(), [&]() { delay(1); }});
@@ -1027,15 +1063,8 @@ void setClock() {
         options.clear();
         if (mn < 0) return; // Esc cancels manual time set
 
-        options = {
-            {"AM", [&]() { am = 0; } },
-            {"PM", [&]() { am = 12; }},
-        };
-
-        if (loopOptions(options) < 0) return; // Esc cancels manual time set
-
 #if defined(HAS_RTC)
-        TimeStruct.Hours = hr + am;
+        TimeStruct.Hours = hour24;
         TimeStruct.Minutes = mn;
         TimeStruct.Seconds = 0;
         _rtc.SetTime(&TimeStruct);
@@ -1052,14 +1081,21 @@ void setClock() {
         time_t epoch = mktime(&timeinfo);
         struct timeval tv = {.tv_sec = epoch};
         settimeofday(&tv, nullptr);
+        updateTimeStr(_rtc.getTimeStruct());
 #else
-        rtc.setTime(0, mn, hr + am, 20, 06, CURRENT_YEAR); // send me a gift, @Pirata!
+        setenv("TZ", "UTC0", 1);
+        tzset();
+        rtc.setTime(0, mn, hour24, 20, 06, CURRENT_YEAR); // send me a gift, @Pirata!
         struct tm t = rtc.getTimeStruct();
         time_t epoch = mktime(&t);
         struct timeval tv = {.tv_sec = epoch};
         settimeofday(&tv, nullptr);
+        updateTimeStr(t);
 #endif
         clock_set = true;
+#ifdef BRUCE_EVOLUTION
+        persistClockEpoch();
+#endif
     }
 }
 

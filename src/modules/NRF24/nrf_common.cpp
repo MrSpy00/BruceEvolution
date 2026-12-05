@@ -66,6 +66,26 @@ void nrf_info() {
     check(EscPress);
 }
 
+#ifdef BRUCE_EVOLUTION
+static void nrfDeselectSiblingCs() {
+    const gpio_num_t siblingCs[] = {
+        bruceConfigPins.SDCARD_bus.cs,
+        bruceConfigPins.CC1101_bus.cs,
+        bruceConfigPins.PN532_bus.cs,
+#if !defined(LITE_VERSION)
+        bruceConfigPins.W5500_bus.cs,
+        bruceConfigPins.LoRa_bus.cs,
+#endif
+    };
+    for (gpio_num_t cs : siblingCs) {
+        if (cs != GPIO_NUM_NC && cs != bruceConfigPins.NRF24_bus.cs && cs != bruceConfigPins.NRF24_bus.io0) {
+            pinMode(cs, OUTPUT);
+            digitalWrite(cs, HIGH);
+        }
+    }
+}
+#endif
+
 bool nrf_start(NRF24_MODE mode) {
     bool result = false;
     if (mode == NRF_MODE_DISABLED) return false;
@@ -89,7 +109,14 @@ bool nrf_start(NRF24_MODE mode) {
     digitalWrite(bruceConfigPins.NRF24_bus.cs, HIGH);
     pinMode(bruceConfigPins.NRF24_bus.io0, OUTPUT);
     digitalWrite(bruceConfigPins.NRF24_bus.io0, LOW);
+#ifdef BRUCE_EVOLUTION
+    // Deselect every sibling SPI CS on the shared Hat2-Bus so floating or unconfigured
+    // modules cannot pull MISO or contend during NRF24 register probing.
+    nrfDeselectSiblingCs();
+    delay(15); // Wider settle for jumper-wired / no-capacitor NRF24+PA+LNA modules
+#else
     delay(5); // Let pins settle before SPI traffic
+#endif
 
     NRFSPI =
         acquireSPIBus(bruceConfigPins.NRF24_bus.sck, bruceConfigPins.NRF24_bus.miso, bruceConfigPins.NRF24_bus.mosi);
@@ -97,6 +124,40 @@ bool nrf_start(NRF24_MODE mode) {
         Serial.println("No hardware SPI bus available for NRF24, falling back to default SPI");
         NRFSPI = &SPI;
     }
+#ifdef BRUCE_EVOLUTION
+    // If no SD card is mounted, force a full end()+begin() reset on sdcardSPI so
+    // SPIClass::begin() actually re-attaches SCK/MISO/MOSI (without end(), if _spi
+    // is already non-null SPIClass::begin returns immediately and leaves stale muxes).
+    if (NRFSPI == &sdcardSPI && !sdcardMounted) {
+        NRFSPI->end();
+        delay(2);
+        NRFSPI->begin(
+            (int8_t)bruceConfigPins.NRF24_bus.sck,
+            (int8_t)bruceConfigPins.NRF24_bus.miso,
+            (int8_t)bruceConfigPins.NRF24_bus.mosi,
+            -1
+        );
+    }
+    delay(10);
+
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        if (attempt > 0) {
+            digitalWrite(bruceConfigPins.NRF24_bus.io0, LOW);
+            digitalWrite(bruceConfigPins.NRF24_bus.cs, HIGH);
+            delay(25);
+        }
+        if (NRFradio.begin(
+                NRFSPI,
+                rf24_gpio_pin_t(bruceConfigPins.NRF24_bus.io0),
+                rf24_gpio_pin_t(bruceConfigPins.NRF24_bus.cs)
+            )) {
+            if (nrf24LowSagMode()) NRFradio.setPALevel(RF24_PA_LOW);
+            result = true;
+            break;
+        }
+    }
+    return result;
+#else
     delay(10);
 
     if (NRFradio.begin(
@@ -109,7 +170,171 @@ bool nrf_start(NRF24_MODE mode) {
         return false;
     }
     return result;
+#endif
 }
+
+#ifdef BRUCE_EVOLUTION
+static void nrfProbeRawSpi(SerialDevice *out, SPIClass *spi, gpio_num_t cs, uint32_t hz) {
+    auto readReg = [&](uint8_t reg, uint8_t &statusOut) -> uint8_t {
+        spi->beginTransaction(SPISettings(hz, MSBFIRST, SPI_MODE0));
+        digitalWrite(cs, LOW);
+        delayMicroseconds(5);
+        statusOut = spi->transfer(reg & 0x1F);
+        uint8_t val = spi->transfer(0xFF);
+        digitalWrite(cs, HIGH);
+        spi->endTransaction();
+        delayMicroseconds(5);
+        return val;
+    };
+    uint8_t stCfg = 0, stAa = 0, stAw = 0, stRf = 0;
+    uint8_t cfg = readReg(0x00, stCfg);
+    uint8_t enAa = readReg(0x01, stAa);
+    uint8_t setupAw = readReg(0x03, stAw);
+    uint8_t rfSetup = readReg(0x06, stRf);
+    out->printf(
+        "  raw@%ukHz STATUS=0x%02X CONFIG=0x%02X EN_AA=0x%02X SETUP_AW=0x%02X RF_SETUP=0x%02X\r\n",
+        (unsigned)(hz / 1000), stCfg, cfg, enAa, setupAw, rfSetup
+    );
+}
+
+static void nrfProbeBitBang(
+    SerialDevice *out, gpio_num_t sck, gpio_num_t miso, gpio_num_t mosi, gpio_num_t cs, gpio_num_t ce
+) {
+    pinMode(miso, INPUT);
+    delayMicroseconds(20);
+    int rawIn = digitalRead(miso);
+    pinMode(miso, INPUT_PULLUP);
+    delayMicroseconds(20);
+    int puIn = digitalRead(miso);
+
+    pinMode(sck, OUTPUT);
+    pinMode(mosi, OUTPUT);
+    pinMode(cs, OUTPUT);
+    pinMode(ce, OUTPUT);
+    digitalWrite(sck, LOW);
+    digitalWrite(mosi, LOW);
+    digitalWrite(cs, HIGH);
+    digitalWrite(ce, LOW);
+    delayMicroseconds(20);
+
+    auto xferByte = [&](uint8_t tx) -> uint8_t {
+        uint8_t rx = 0;
+        for (int b = 7; b >= 0; --b) {
+            digitalWrite(mosi, (tx >> b) & 1);
+            delayMicroseconds(2);
+            digitalWrite(sck, HIGH);
+            delayMicroseconds(2);
+            rx = (uint8_t)((rx << 1) | (digitalRead(miso) ? 1 : 0));
+            digitalWrite(sck, LOW);
+            delayMicroseconds(2);
+        }
+        return rx;
+    };
+    auto bbReg = [&](uint8_t cmd, uint8_t val, uint8_t &stOut) -> uint8_t {
+        digitalWrite(cs, LOW);
+        delayMicroseconds(5);
+        stOut = xferByte(cmd);
+        uint8_t r = xferByte(val);
+        digitalWrite(cs, HIGH);
+        delayMicroseconds(5);
+        return r;
+    };
+
+    uint8_t stCfg = 0, stAw = 0, stWr = 0, stCfg2 = 0;
+    uint8_t cfg = bbReg(0x00, 0xFF, stCfg);
+    uint8_t aw = bbReg(0x03, 0xFF, stAw);
+    // Non-destructive write test of NRF_CONFIG = 0x0C (EN_CRC | CRCO) then restore
+    bbReg(0x20 | 0x00, 0x0C, stWr);
+    uint8_t cfg2 = bbReg(0x00, 0xFF, stCfg2);
+    bbReg(0x20 | 0x00, cfg, stWr);
+
+    out->printf(
+        "  bitbang: misoIn=%d misoPullup=%d | ST=0x%02X CFG=0x%02X AW=0x%02X -> wr0C/rd=0x%02X (ST=0x%02X)\r\n",
+        rawIn, puIn, stCfg, cfg, aw, cfg2, stCfg2
+    );
+    if (puIn == 0) {
+        out->println("  HINT: MISO(G4) held LOW even with pull-up (check 3V3/GND power, 2x4 pin order, or unpowered 5V adapter)");
+    }
+}
+
+void nrfDiagPrint(SerialDevice *out) {
+    if (!out) return;
+    out->printf(
+        "NRF24 pins: SCK=%d MISO=%d MOSI=%d CS=%d CE=%d\r\n",
+        (int)bruceConfigPins.NRF24_bus.sck,
+        (int)bruceConfigPins.NRF24_bus.miso,
+        (int)bruceConfigPins.NRF24_bus.mosi,
+        (int)bruceConfigPins.NRF24_bus.cs,
+        (int)bruceConfigPins.NRF24_bus.io0
+    );
+    out->printf(
+        "Sibling CS: SD=%d CC1101=%d PN532=%d W5500=%d LoRa=%d sdcardMounted=%s misoLevel=%d\r\n",
+        (int)bruceConfigPins.SDCARD_bus.cs,
+        (int)bruceConfigPins.CC1101_bus.cs,
+        (int)bruceConfigPins.PN532_bus.cs,
+#if !defined(LITE_VERSION)
+        (int)bruceConfigPins.W5500_bus.cs,
+        (int)bruceConfigPins.LoRa_bus.cs,
+#else
+        -1,
+        -1,
+#endif
+        sdcardMounted ? "yes" : "no",
+        digitalRead(bruceConfigPins.NRF24_bus.miso)
+    );
+    out->printf(
+        "Profile: %s | RF24_SPI_SPEED=%lu\r\n",
+        nrf24LowSagMode() ? "no-capacitor (PA_LOW)" : "capacitor (PA_MAX)",
+        (unsigned long)RF24_SPI_SPEED
+    );
+
+    if (bruceConfigPins.NRF24_bus.checkConflict(GPIO_NUM_NC)) {
+        out->println("NRF24 pins contain GPIO_NUM_NC");
+        return;
+    }
+
+    nrfDeselectSiblingCs();
+    pinMode(bruceConfigPins.NRF24_bus.cs, OUTPUT);
+    digitalWrite(bruceConfigPins.NRF24_bus.cs, HIGH);
+    pinMode(bruceConfigPins.NRF24_bus.io0, OUTPUT);
+    digitalWrite(bruceConfigPins.NRF24_bus.io0, LOW);
+
+    SPIClass *spi = acquireSPIBus(
+        bruceConfigPins.NRF24_bus.sck, bruceConfigPins.NRF24_bus.miso, bruceConfigPins.NRF24_bus.mosi
+    );
+    if (!spi) spi = &SPI;
+    if (spi == &sdcardSPI && !sdcardMounted) {
+        spi->end();
+        nrfProbeBitBang(
+            out,
+            bruceConfigPins.NRF24_bus.sck,
+            bruceConfigPins.NRF24_bus.miso,
+            bruceConfigPins.NRF24_bus.mosi,
+            bruceConfigPins.NRF24_bus.cs,
+            bruceConfigPins.NRF24_bus.io0
+        );
+        spi->begin(
+            (int8_t)bruceConfigPins.NRF24_bus.sck,
+            (int8_t)bruceConfigPins.NRF24_bus.miso,
+            (int8_t)bruceConfigPins.NRF24_bus.mosi,
+            -1
+        );
+    }
+    out->printf("SPI bus: %s\r\n", spi == &sdcardSPI ? "sdcardSPI" : "AUX_SPI/SPI");
+
+    nrfProbeRawSpi(out, spi, bruceConfigPins.NRF24_bus.cs, 2000000);
+    nrfProbeRawSpi(out, spi, bruceConfigPins.NRF24_bus.cs, 500000);
+
+    bool ok = nrf_start(NRF_MODE_SPI);
+    out->printf(
+        "nrf_start=%s isChipConnected=%s isPVariant=%s\r\n",
+        ok ? "OK" : "FAIL",
+        NRFradio.isChipConnected() ? "yes" : "no",
+        NRFradio.isPVariant() ? "yes" : "no"
+    );
+    if (ok) NRFradio.powerDown();
+}
+#endif
 
 NRF24_MODE nrf_setMode() {
     NRF24_MODE mode = NRF_MODE_DISABLED;

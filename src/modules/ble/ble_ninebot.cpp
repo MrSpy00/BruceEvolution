@@ -129,8 +129,31 @@ void BLENinebot::loop() {
 
     while (!check(EscPress)) {
         redrawMainBorder();
-        displayTextLine("Scanning...");
-        NimBLEScanResults results = pBLEScan->getResults(SCAN_TIME * 1000, false);
+        if (!pBLEScan->start(SCAN_TIME * 1000, false)) {
+            displayTextLine("Scan failed to start.");
+            delay(UI_READ_DELAY);
+            return;
+        }
+        uint32_t started = millis();
+        uint32_t lastPaint = 0;
+        while (pBLEScan->isScanning()) {
+            if (millis() - lastPaint > 200) {
+                lastPaint = millis();
+                int left = SCAN_TIME - (int)((millis() - started) / 1000);
+                if (left < 0) left = 0;
+                int found = (int)pBLEScan->getResults().getCount();
+                displayTextLine("Scanning " + String(left) + "s - " + String(found) + " found");
+            }
+            if (check(EscPress)) {
+                pBLEScan->stop();
+                pBLEScan->clearResults();
+                return;
+            }
+            vTaskDelay(pdMS_TO_TICKS(50));
+        }
+        pBLEScan->stop();
+        vTaskDelay(pdMS_TO_TICKS(100));
+        NimBLEScanResults results = pBLEScan->getResults();
         if (check(EscPress)) return;
 
         if (results.getCount() == 0) {

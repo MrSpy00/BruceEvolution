@@ -403,3 +403,23 @@ Bu bölüm, BLE ekranlarında cihazların yalnızca MAC göstermesi, rastgele ad
 
 - **Build:** tam `4,754,496 B` (%55.9 flash, %39.9 RAM), lite `2,861,872 B` (%33.3 flash, %35.0 RAM). Ikisi de temiz.
 - **Sinirlama:** Bu bir yazilim gecici cozumudur; `PA_LOW` menzili ~5-15 m'ye indirir. Kalici cozum 10 uF seramik kondansatordur.
+
+### 5.13 nRF24 SPI tespiti, Saat/UTC/NTP, BLE isimlendirme ve Canli Tarama Sayaclari (guncel)
+
+- **nRF24 SPI + `evo_nrf diag` (`src/modules/NRF24/nrf_common.cpp/.h`, `boards/m5stack-sticks3/m5stack-sticks3.ini`):**
+  - `SPIClass::begin()` `_spi != NULL` iken yeni pinleri yeniden baglamadan `true` dondugu ve 10 MHz jumper hatlarinda SPI bit hatasi olusabildigi icin `BRUCE_EVOLUTION` profillerine `-DRF24_SPI_SPEED=2000000` (2 MHz) eklendi; `nrf_start()` kardes CS pinlerini (`SD=G7, CC1101=G2, PN532=G43` ve non-lite `W5500/LoRa`) `nrfDeselectSiblingCs()` ile `HIGH` yapar, `!sdcardMounted` iken `sdcardSPI.end()+begin()` uygular ve 3 deneme yapar.
+  - `evo_nrf diag` komutu eklendi (`misoIn`/`misoPullup`, bit-bang SPI register testi, 2 MHz/500 kHz ham SPI okuma). COM10 donanim testinde (`No capacitor` profili) `bitbang: misoIn=0 misoPullup=0` gozlendi — yani harici olarak `G4 (MISO)` LOW'a cekiliyor (besleme/kapasitor/ters 2x4 kablo/adaptor eksikligi).
+- **Saat / UTC / NTP (`src/core/utils.cpp/.h`, `settings.cpp`, `wifi/wg.cpp`):**
+  - `wg.cpp` icindeki `configTime()` cagrisi Newlib `TZ` ortam degiskenini degistirip `ESP32Time`/`rtc` ile cift ofset olusturdugu icin `updateClockTimezone()` ile birlestirildi; `updateClockTimezone()` ve `restorePersistedClock()` POSIX `TZ=UTC0` sabitler.
+  - NTP istemcisi `forceUpdate()` + `time.cloudflare.com` / `time.google.com` yedek sunucularini dener, `lroundf` ofset kullanir ve NVS'e hemen kaydeder. `setClock()` `Esc`/ana menu iptalini dogru isler, `LITE_VERSION` `-3.5` dilimini ekler (`0.5` silindi), cevrimdisi DST anlik ±3600 s kaydirir, 24 saat modunda dogrudan `00-23` girer ve 24h gecisinde `timeStr` aninda guncellenir.
+- **BLE isim cozumleme ve oturum onbellegi (`src/modules/ble/ble_names.cpp/.h`, `ble_common.cpp/.h`, `BLE_Suite.cpp`, `custom/evo_diag.cpp`):**
+  - Apple Continuity `0x004C` (AirPods/Beats/FindMy/iBeacon/AirDrop/AirPlay), Samsung `0x0075` (SmartTag/Galaxy), Microsoft `0x0006` (Swift Pair/Windows), Service Data UUID (`0xFE95` MiBeacon, `0xFEED` Tile, `0xFD6F`, `0xFCF1/FE9F` Google) dekoderi, genisletilmis `ble_companies[]`, UTF-8 Turkce/akilli tirnak transliterasyonu ve 32 girislik oturum GATT isim onbellegi (`bleCacheLookupName`/`bleCacheRemember`) eklendi.
+  - `SCANTIME=8`, `setMaxResults(0xFF)`, tarama sonu `stop()` + 120 ms bekleme, RSSI oncelikli (`> -92 dBm`) GATT okumasi ve sinyal sirali menu eklendi.
+- **Canli tarama sayaclari (`src/core/wifi/wifi_common.cpp/.h`, `src/modules/ble/ble_ninebot.cpp`):**
+  - `wifiScanWithProgress()` asenkron `WiFi.scanNetworks(true)` ile `0.Xs` sayac + `Esc` iptali sunar; `ble_ninebot.cpp` canli `Scanning Xs - N found` sayaci gosterir.
+- **aegisFlasher entegrasyonu (`everythinghub`):**
+  - Ardisik flashlamada `after("hard_reset")` sonrasi `requiresResync()` ile otomatik bootloader senkronizasyonu, `ESP32-S3/C3/C6/S2` eFuse register haritasi (`0x6000702C..0x60007054`), satir-tamponlu Seri Konsol, M5StickS3/Hat2-Bus pinout rehberi ve `/api/flasher/github?repo=MrSpy00/BruceEvolution&action=releases` canli sürüm senkronizasyonu eklendi.
+- **Dogrulanmis final derleme metrikleri:**
+  - `m5stack-sticks3-evolution`: RAM `132,412 B` (`40.4%`), Flash `4,699,943 B` (`56.0%`), merged `.bin` `4,766,016 B` (`SHA-256: 43AFC1E7E9334EEAEB00687979869E51995FD03C9B6DB099A023019B491CBDE6`)
+  - `m5stack-sticks3-evolution-lite`: RAM `116,316 B` (`35.5%`), Flash `2,804,115 B` (`33.4%`), merged `.bin` `2,870,160 B` (`SHA-256: 9D828B3A98A59883493E7BA9E527944949B5B525D77D987A8F9D9C1D089929AD`)
+  - Stok `m5stack-sticks3` (referans): RAM `133,652 B` (`40.8%`), Flash `4,772,303 B` (`56.9%`), merged `.bin` `4,838,384 B` (temiz derlendi)

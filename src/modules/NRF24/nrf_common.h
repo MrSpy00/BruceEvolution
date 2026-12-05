@@ -34,6 +34,7 @@ void nrf_info();
 // BruceEvolution only; the stock environment builds without these symbols.
 
 #ifdef BRUCE_EVOLUTION
+#include "SerialDevice.h"
 // True when the user selected the no-capacitor (low-sag) profile.
 bool nrf24LowSagMode();
 
@@ -50,6 +51,10 @@ void nrf24BeginCarrier(uint8_t channel);
 // Called when a TX-time reset is suspected (module vanished after a burst).
 // Returns true when the radio came back and the caller may continue.
 bool nrf24RecoverAfterBrownout();
+
+// Prints active NRF24 pin config, SPI bus identity, and raw register probe
+// bytes at 2 MHz and 500 kHz so wiring/power/MISO faults are isolated quickly.
+void nrfDiagPrint(SerialDevice *out);
 #endif
 
 #endif

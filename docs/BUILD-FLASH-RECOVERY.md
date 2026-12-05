@@ -166,8 +166,8 @@ Bilgisayarında `esptool` veya `pio` kurulu değilse Chrome/Edge/Brave üzerinde
 **BruceEvolution (önerilen) — her zaman en son sürüm, tek tık:**
 `https://www.everythinghub.com.tr/tools/aegisflasher?flash=https%3A%2F%2Fgithub.com%2FMrSpy00%2FBruceEvolution%2Freleases%2Flatest%2Fdownload%2FBruceEvolution-m5stack-sticks3.bin&offset=0x0&erase=1`
 
-- Bağlantı görseli `releases/latest/download/...` üzerinden çeker, yani **sürüm numarası güncellenmeden hep en yeni imajı** indirir.
-- `offset=0x0` (birleşik fabrika imajı) ve `erase=1` (8 MB tam silme) hazır gelir.
+- Katalog kartı GitHub Releases API (`MrSpy00/BruceEvolution`) ile **en son sürüm etiketini ve ikilileri otomatik senkronize eder**; URL ayrıca doğrudan `releases/latest/download/...` fallback'ini kullanır.
+- `offset=0x0` (birleşik fabrika imajı) ve `erase=1` (8 MB tam silme) hazır gelir. Ardışık flaşlamalarda bootloader otomatik yeniden senkronize edilir; ESP32-S3 eFuse incelemesi (`EFUSE_RD_REPEAT_DATA*`) ve satır-tamponlu Seri Monitör (`115200` baud) doğrudan tarayıcıda çalışır.
 - `Bağlan` → portu seç → `Flaşlamayı Başlat`. Sonrasında `Seri Monitör` sekmesinden `115200` baud ile açılış logunu izleyebilirsin.
 - Hafif sürüm: [Lite bağlantısı](https://www.everythinghub.com.tr/tools/aegisflasher?flash=https%3A%2F%2Fgithub.com%2FMrSpy00%2FBruceEvolution%2Freleases%2Flatest%2Fdownload%2FBruceEvolution-m5stack-sticks3-lite.bin&offset=0x0&erase=1) — yalnızca dosya adı değişir, akış aynıdır.
 

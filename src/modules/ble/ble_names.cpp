@@ -95,6 +95,7 @@ struct BleCompanyName {
 };
 
 static const BleCompanyName ble_companies[] = {
+    {0x0001, "Ericsson"   },
     {0x0002, "Intel"      },
     {0x0006, "Microsoft"  },
     {0x0008, "Motorola"   },
@@ -104,14 +105,41 @@ static const BleCompanyName ble_companies[] = {
     {0x000F, "Broadcom"   },
     {0x001D, "Qualcomm"   },
     {0x0022, "Dialog"     },
+    {0x0030, "ST"         },
     {0x004C, "Apple"      },
     {0x0059, "Nordic"     },
+    {0x0065, "HP"         },
     {0x0075, "Samsung"    },
+    {0x0078, "Nike"       },
+    {0x0087, "Garmin"     },
+    {0x009E, "Bose"       },
+    {0x00D2, "Dialog"     },
     {0x00E0, "Google"     },
+    {0x010F, "Huawei"     },
+    {0x0118, "Radius"     },
     {0x012D, "Sony"       },
-    {0x0171, "Amazon"     },
-    {0x038F, "Xiaomi"     },
+    {0x0131, "Infineon"   },
+    {0x013A, "Logitech"   },
     {0x0157, "Anker"      },
+    {0x015D, "Fitbit"     },
+    {0x0171, "Amazon"     },
+    {0x018E, "Google"     },
+    {0x01DA, "Fitbit"     },
+    {0x022B, "Tesla"      },
+    {0x027D, "Huawei"     },
+    {0x02D5, "Sonos"      },
+    {0x02E5, "Espressif"  },
+    {0x0310, "Amazfit"    },
+    {0x038F, "Xiaomi"     },
+    {0x0499, "Ruuvi"      },
+    {0x0583, "Soundcore"  },
+    {0x060F, "Signify"    },
+    {0x067C, "Tile"       },
+    {0x072F, "OnePlus"    },
+    {0x079A, "Oppo"       },
+    {0x08A9, "Realme"     },
+    {0x0941, "Nothing"    },
+    {0x0A12, "QCY"        },
     {0,      nullptr      }
 };
 
@@ -239,6 +267,46 @@ String bleSanitizeName(const String &raw, size_t maxLen) {
     bool lastSpace = false;
     for (size_t i = 0; i < raw.length() && out.length() < maxLen; i++) {
         uint8_t c = (uint8_t)raw.charAt(i);
+        // Transliterate common 2-byte UTF-8 Latin/Turkish characters and 3-byte smart punctuation
+        if ((c == 0xC3 || c == 0xC4 || c == 0xC5) && (i + 1) < raw.length()) {
+            uint8_t c2 = (uint8_t)raw.charAt(i + 1);
+            char mapped = 0;
+            if (c == 0xC3) {
+                if (c2 == 0x87) mapped = 'C';
+                else if (c2 == 0xA7) mapped = 'c';
+                else if (c2 == 0x96) mapped = 'O';
+                else if (c2 == 0xB6) mapped = 'o';
+                else if (c2 == 0x9C) mapped = 'U';
+                else if (c2 == 0xBC) mapped = 'u';
+            } else if (c == 0xC4) {
+                if (c2 == 0x9E) mapped = 'G';
+                else if (c2 == 0x9F) mapped = 'g';
+                else if (c2 == 0xB0) mapped = 'I';
+                else if (c2 == 0xB1) mapped = 'i';
+            } else if (c == 0xC5) {
+                if (c2 == 0x9E) mapped = 'S';
+                else if (c2 == 0x9F) mapped = 's';
+            }
+            i++;
+            if (mapped) {
+                out += mapped;
+                lastSpace = false;
+            }
+            continue;
+        }
+        if (c == 0xE2 && (i + 2) < raw.length()) {
+            uint8_t b1 = (uint8_t)raw.charAt(i + 1);
+            uint8_t b2 = (uint8_t)raw.charAt(i + 2);
+            if (b1 == 0x80 && (b2 == 0x98 || b2 == 0x99)) {
+                out += '\'';
+                lastSpace = false;
+            } else if (b1 == 0x80 && (b2 == 0x93 || b2 == 0x94)) {
+                out += '-';
+                lastSpace = false;
+            }
+            i += 2;
+            continue;
+        }
         if (c >= 0x20 && c <= 0x7E) {
             if (c == ' ') {
                 if (out.length() == 0 || lastSpace) continue;
@@ -253,26 +321,166 @@ String bleSanitizeName(const String &raw, size_t maxLen) {
     return out;
 }
 
+String bleShortMacTail(const String &mac) {
+    if (mac.length() < 5) return mac;
+    String tail = mac.substring(mac.length() - 5);
+    tail.toUpperCase();
+    return tail;
+}
+
+namespace {
+struct BleIdentityCacheEntry {
+    char mac[18];
+    char name[32];
+};
+constexpr size_t BLE_CACHE_CAP = 32;
+BleIdentityCacheEntry s_bleCache[BLE_CACHE_CAP] = {};
+size_t s_bleCacheCount = 0;
+size_t s_bleCacheWriteIdx = 0;
+} // namespace
+
+String bleCacheLookupName(const NimBLEAddress &address) {
+    if (address.isNull()) return "";
+    String mac = String(address.toString().c_str());
+    mac.toUpperCase();
+    for (size_t i = 0; i < s_bleCacheCount; ++i) {
+        if (mac.equals(s_bleCache[i].mac)) return String(s_bleCache[i].name);
+    }
+    return "";
+}
+
+void bleCacheRemember(const NimBLEAddress &address, const String &label) {
+    if (address.isNull()) return;
+    String clean = bleSanitizeName(label, 30);
+    if (!clean.length()) return;
+    String mac = String(address.toString().c_str());
+    mac.toUpperCase();
+
+    for (size_t i = 0; i < s_bleCacheCount; ++i) {
+        if (mac.equals(s_bleCache[i].mac)) {
+            strncpy(s_bleCache[i].name, clean.c_str(), sizeof(s_bleCache[i].name) - 1);
+            s_bleCache[i].name[sizeof(s_bleCache[i].name) - 1] = '\0';
+            return;
+        }
+    }
+    size_t idx = (s_bleCacheCount < BLE_CACHE_CAP) ? s_bleCacheCount++ : s_bleCacheWriteIdx;
+    s_bleCacheWriteIdx = (idx + 1) % BLE_CACHE_CAP;
+    strncpy(s_bleCache[idx].mac, mac.c_str(), sizeof(s_bleCache[idx].mac) - 1);
+    s_bleCache[idx].mac[sizeof(s_bleCache[idx].mac) - 1] = '\0';
+    strncpy(s_bleCache[idx].name, clean.c_str(), sizeof(s_bleCache[idx].name) - 1);
+    s_bleCache[idx].name[sizeof(s_bleCache[idx].name) - 1] = '\0';
+}
+
+static String bleAppleAudioModelLabel(uint16_t model) {
+    switch (model) {
+        case 0x0220: return "AirPods";
+        case 0x0F20: return "AirPods 2";
+        case 0x1320: return "AirPods 3";
+        case 0x1920: return "AirPods 4";
+        case 0x1B20: return "AirPods 4 ANC";
+        case 0x0E20: return "AirPods Pro";
+        case 0x1420:
+        case 0x2420: return "AirPods Pro 2";
+        case 0x0A20:
+        case 0x1F20: return "AirPods Max";
+        case 0x0320: return "Powerbeats3";
+        case 0x0B20: return "Powerbeats Pro";
+        case 0x0C20: return "Beats Solo Pro";
+        case 0x1020: return "Beats Flex";
+        case 0x1120: return "Beats Studio Buds";
+        case 0x1220: return "Beats Fit Pro";
+        case 0x1620: return "Beats Buds+";
+        case 0x1720: return "Beats Studio Pro";
+        default: return "Apple Audio";
+    }
+}
+
+static String bleManufacturerSpecificLabel(uint16_t companyId, const std::string &manuf) {
+    if (companyId == 0x004C && manuf.size() >= 4) {
+        uint8_t msgType = (uint8_t)manuf[2];
+        switch (msgType) {
+            case 0x02: return "Apple iBeacon";
+            case 0x05: return "Apple AirDrop";
+            case 0x07:
+                if (manuf.size() >= 6) {
+                    uint16_t model = (uint16_t)(uint8_t)manuf[4] | ((uint16_t)(uint8_t)manuf[5] << 8);
+                    return bleAppleAudioModelLabel(model);
+                }
+                return "Apple Audio";
+            case 0x09: return "Apple AirPlay";
+            case 0x0C: return "Apple Handoff";
+            case 0x0F: return "Apple Nearby";
+            case 0x10: return "Apple Device";
+            case 0x12:
+            case 0x14: return "Apple FindMy";
+            default: return "Apple Device";
+        }
+    }
+    if (companyId == 0x0075 && manuf.size() >= 4) {
+        uint8_t sub = (uint8_t)manuf[2];
+        if (sub == 0x02) return "Samsung SmartTag";
+        if (sub == 0x42) return "Samsung Galaxy";
+        return "Samsung Device";
+    }
+    if (companyId == 0x0006 && manuf.size() >= 3) {
+        uint8_t sub = (uint8_t)manuf[2];
+        if (sub == 0x03) return "MS Swift Pair";
+        if (sub == 0x01) return "Windows Device";
+    }
+    return "";
+}
+
 String bleAdvertisementLabel(const NimBLEAdvertisedDevice *device, bool allowGenericLabel) {
     if (!device) return "";
 
     String name = bleSanitizeName(String(device->getName().c_str()));
-    if (name.length()) return name;
+    if (name.length()) {
+        bleCacheRemember(device->getAddress(), name);
+        return name;
+    }
+
+    // Reuse previously resolved GATT / FastPair identity for this address when
+    // advertising rotates to a nameless packet in subsequent scans.
+    String cached = bleCacheLookupName(device->getAddress());
+    if (cached.length()) return cached;
 
     uint32_t modelId = bleFastPairModelFromAdvertisement(device);
     if (modelId) {
         String fpName = bleFastPairName(modelId);
-        if (fpName.length()) return fpName;
+        if (fpName.length()) {
+            bleCacheRemember(device->getAddress(), fpName);
+            return fpName;
+        }
+        return "FastPair device";
     }
 
-    // Vendor from the company id in manufacturer data.
+    // Check advertised Service Data UUIDs (MiBeacon, Tile, FindMy/SmartTag, Exposure, etc.)
+    const uint8_t sdCount = device->getServiceDataCount();
+    for (uint8_t i = 0; i < sdCount; i++) {
+        std::string u = device->getServiceDataUUID(i).toString();
+        if (u.find("fe95") != std::string::npos) return "Xiaomi MiBeacon";
+        if (u.find("fd5a") != std::string::npos || u.find("fd59") != std::string::npos)
+            return "Samsung SmartTag";
+        if (u.find("feed") != std::string::npos) return "Tile Tracker";
+        if (u.find("fd6f") != std::string::npos) return "Exposure Beacon";
+        if (u.find("feaa") != std::string::npos) return "Eddystone Beacon";
+        if (u.find("fcf1") != std::string::npos || u.find("fe9f") != std::string::npos)
+            return "Google Device";
+    }
+
+    // Vendor & subtype from the company id in manufacturer data.
     String vendor;
     std::string manuf = device->getManufacturerData();
     if (manuf.size() >= 2) {
-        vendor = bleVendorFromCompanyId((uint16_t)(uint8_t)manuf[0] | ((uint16_t)(uint8_t)manuf[1] << 8));
+        uint16_t cid = (uint16_t)(uint8_t)manuf[0] | ((uint16_t)(uint8_t)manuf[1] << 8);
+        String specific = bleManufacturerSpecificLabel(cid, manuf);
+        if (specific.length()) return specific;
+        vendor = bleVendorFromCompanyId(cid);
     }
 
-    if (!vendor.length()) vendor = bleVendorFromOui(device->getAddress());
+    if (!vendor.length() && device->getAddressType() == BLE_ADDR_PUBLIC) {
+        vendor = bleVendorFromOui(device->getAddress());
+    }
 
     // Appearance from well-known service UUIDs when the device advertises no
     // appearance value (very common on audio gear).
@@ -299,12 +507,6 @@ String bleAdvertisementLabel(const NimBLEAdvertisedDevice *device, bool allowGen
     if (vendor.length()) return vendor + " device";
     if (type.length()) return type;
 
-    // Last resort that is still informative: the BLE address type tells the user
-    // what kind of device this is even when nothing else is advertised. A public
-    // address is a fixed, vendor-assigned identity; a random one is a phone,
-    // wearable or beacon hiding its identity. Showing "Random device" beats
-    // showing a bare MAC, which reads like a failure. Callers that will try GATT
-    // pass false, so this never masks a real name that a connection would find.
     if (allowGenericLabel && device->getAddressType() != BLE_ADDR_PUBLIC) return "Random device";
     return "";
 }
@@ -404,5 +606,7 @@ bool bleResolveGattIdentity(
         delay(120);
     }
     NimBLEDevice::deleteClient(client);
+    String best = name.length() ? name : (model.length() ? model : (vendor.length() ? vendor + " device" : ""));
+    if (best.length()) bleCacheRemember(address, best);
     return name.length() || model.length() || vendor.length();
 }

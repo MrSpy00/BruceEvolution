@@ -59,6 +59,11 @@ void wifiConnectTask(void *pvParameters);
  */
 void ensureWifiPlatform();
 
+/**
+ * @brief Runs an async WiFi scan with live elapsed timer feedback on TFT (Esc aborts).
+ */
+int wifiScanWithProgress(bool showHidden = false, const char *label = "Scanning");
+
 // private
 /**
  * @brief Connects to wifiNetwork

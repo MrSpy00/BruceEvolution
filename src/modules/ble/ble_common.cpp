@@ -1,5 +1,6 @@
 ﻿#include "ble_common.h"
 #include "ble_names.h"
+#include <algorithm>
 #include "core/mykeyboard.h"
 #include "core/radio_mem.h"
 #include "core/ram_profile.h"
@@ -157,6 +158,7 @@ bool ble_scan_setup() {
     pBLEScan->setInterval(SCAN_INT);
     pBLEScan->setWindow(SCAN_WINDOW);
     pBLEScan->setDuplicateFilter(false);
+    pBLEScan->setMaxResults(0xFF);
 
     esp_read_mac(sta_mac, ESP_MAC_BT);
 
@@ -220,55 +222,92 @@ void ble_scan() {
             vTaskDelay(pdMS_TO_TICKS(50));
         }
 
+        if (pBLEScan->isScanning()) pBLEScan->stop();
+        // Let the BLE controller finish scan teardown before opening any GATT connection.
+        vTaskDelay(pdMS_TO_TICKS(120));
+
         BLEScanResults foundDevices = pBLEScan->getResults();
         int deviceCount = foundDevices.getCount();
-        int processedCount = 0;
-        int gattLookups = 0;
         int maxToProcess = min(deviceCount, MAX_DISPLAY_DEVICES);
 
-        for (int i = 0; i < maxToProcess && processedCount < MAX_DISPLAY_DEVICES; i++) {
+        struct ScanRow {
+            String name;
+            String address;
+            String signal;
+            int rssi;
+            uint8_t addrType;
+            NimBLEAddress addr;
+        };
+        std::vector<ScanRow> rows;
+        rows.reserve(maxToProcess);
+
+        for (int i = 0; i < maxToProcess; i++) {
             const NimBLEAdvertisedDevice *advertisedDevice = foundDevices.getDevice(i);
             if (!advertisedDevice) continue;
 
-            String bt_title = "";
-            String bt_name;
-            String bt_address;
-            String bt_signal;
-
-            bt_name = bleAdvertisementLabel(advertisedDevice, false);
-            bt_address = advertisedDevice->getAddress().toString().c_str();
-            bt_signal = String(advertisedDevice->getRSSI());
-
-            // Devices that advertise nothing get a name from GATT, the same way
-            // the attack suite does. Without this the menu showed a bare MAC,
-            // which is exactly what made "the name sometimes disappears" look
-            // random: it depended on whether the device advertised a name at all.
-            if (bt_name.isEmpty() && gattLookups < 6 && heap_caps_get_free_size(MALLOC_CAP_DEFAULT) > 20000) {
-                gattLookups++;
-                String gName, gModel, gVendor;
-                if (bleResolveGattIdentity(
-                        advertisedDevice->getAddress(), gName, gModel, gVendor
-                    )) {
-                    if (!gName.length()) gName = gModel;
-                    if (!gName.length() && gVendor.length()) gName = gVendor + " device";
-                    if (gName.length()) bt_name = gName;
-                }
-            }
-
-            // Label the device honestly instead of showing a bare MAC: a
-            // random address means a phone/wearable hiding its identity.
-            if (bt_name.isEmpty())
-                bt_name = (advertisedDevice->getAddressType() != BLE_ADDR_PUBLIC) ? "Random device"
-                                                                                  : "<no name>";
-            bt_title = bt_name;
-
-            if (options.size() < MAX_DISPLAY_DEVICES) {
-                options.emplace_back(bt_title.c_str(), [=]() { ble_info(bt_name, bt_address, bt_signal); });
-                processedCount++;
-            }
+            ScanRow row;
+            row.addr = advertisedDevice->getAddress();
+            row.name = bleAdvertisementLabel(advertisedDevice, false);
+            row.address = String(row.addr.toString().c_str());
+            row.rssi = advertisedDevice->getRSSI();
+            if (row.rssi == 0) row.rssi = -100;
+            row.signal = String(row.rssi);
+            row.addrType = advertisedDevice->getAddressType();
+            rows.push_back(std::move(row));
         }
 
-        if (options.size() >= MAX_DISPLAY_DEVICES) { options.emplace_back("... and more devices", nullptr); }
+        // Prioritize GATT lookups for the strongest nearby unnamed devices rather than
+        // wasting connection retries on weak out-of-range beacons.
+        std::vector<size_t> unnamedIdx;
+        for (size_t i = 0; i < rows.size(); i++) {
+            if (rows[i].name.isEmpty() && rows[i].rssi > -92) unnamedIdx.push_back(i);
+        }
+        std::sort(unnamedIdx.begin(), unnamedIdx.end(), [&](size_t a, size_t b) {
+            return rows[a].rssi > rows[b].rssi;
+        });
+
+        int gattLookups = 0;
+        const int maxGatt = min((int)unnamedIdx.size(), 8);
+        if (maxGatt > 0 && heap_caps_get_free_size(MALLOC_CAP_DEFAULT) > 20000) {
+            for (int k = 0; k < maxGatt; k++) {
+                if (check(EscPress)) break;
+                size_t idx = unnamedIdx[k];
+                gattLookups++;
+
+                String msg = String("Resolving names ") + gattLookups + "/" + maxGatt + "...";
+                tft.fillRect(8, 30, tftWidth - 16, 12, bruceConfig.bgColor);
+                tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
+                tft.drawString(msg, 8, 30, 1);
+
+                String gName, gModel, gVendor;
+                if (bleResolveGattIdentity(rows[idx].addr, gName, gModel, gVendor)) {
+                    if (!gName.length()) gName = gModel;
+                    if (!gName.length() && gVendor.length()) gName = gVendor + " device";
+                    if (gName.length()) rows[idx].name = gName;
+                }
+            }
+            vTaskDelay(pdMS_TO_TICKS(120));
+        }
+
+        // Sort menu highest RSSI first so nearest devices sit at the top.
+        std::sort(rows.begin(), rows.end(), [](const ScanRow &a, const ScanRow &b) {
+            return a.rssi > b.rssi;
+        });
+
+        for (size_t i = 0; i < rows.size() && options.size() < MAX_DISPLAY_DEVICES; i++) {
+            String bt_name = rows[i].name;
+            if (bt_name.isEmpty()) {
+                bt_name = (rows[i].addrType != BLE_ADDR_PUBLIC) ? "Random device" : "<no name>";
+                bt_name += " [" + bleShortMacTail(rows[i].address) + "]";
+            }
+            String bt_address = rows[i].address;
+            String bt_signal = rows[i].signal;
+            String bt_title = bt_name + " (" + bt_signal + "dBm)";
+
+            options.emplace_back(bt_title.c_str(), [=]() { ble_info(bt_name, bt_address, bt_signal); });
+        }
+
+        if (deviceCount > MAX_DISPLAY_DEVICES) { options.emplace_back("... and more devices", nullptr); }
     } catch (...) {
         displayError("BLE scan error");
         pBLEScan->clearResults();

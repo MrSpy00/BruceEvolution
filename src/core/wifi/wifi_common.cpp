@@ -26,6 +26,35 @@ esp_err_t wifiRawTx(wifi_interface_t ifx, const void *frame, int len, uint8_t re
     return err;
 }
 
+int wifiScanWithProgress(bool showHidden, const char *label) {
+    int started = WiFi.scanNetworks(true, showHidden);
+    if (started >= 0) return started;
+    if (started == WIFI_SCAN_FAILED) return 0;
+
+    uint32_t t0 = millis();
+    uint32_t lastPaint = 0;
+    const char *dots[] = {"", ".", "..", "..."};
+    int step = 0;
+    while (true) {
+        int st = WiFi.scanComplete();
+        if (st >= 0) return st;
+        if (st == WIFI_SCAN_FAILED) return 0;
+        if (check(EscPress)) {
+            WiFi.scanDelete();
+            return 0;
+        }
+        if (millis() - lastPaint >= 250) {
+            lastPaint = millis();
+            uint32_t tenths = (millis() - t0) / 100;
+            String msg = String(label ? label : "Scanning") + dots[step & 3] + " (" +
+                         String(tenths / 10) + "." + String(tenths % 10) + "s)";
+            displayTextLine(msg);
+            step++;
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+}
+
 void ensureWifiPlatform() {
     static bool netifInitialized = false;
     static bool eventLoopCreated = false;
@@ -204,8 +233,8 @@ bool wifiConnectMenu(wifi_mode_t mode) {
 
             bool refresh_scan = false;
             do {
-                displayTextLine("Scanning..");
-                nets = WiFi.scanNetworks();
+                nets = wifiScanWithProgress(false, "Scanning WiFi");
+                if (nets < 0) nets = 0;
 
                 String selSsid = "";
                 int selEnc = 0;
@@ -381,10 +410,9 @@ bool wifiConnecttoKnownNet(void) {
     bool result = false;
     int nets;
     // WiFi.mode(WIFI_MODE_STA);
-    displayTextLine("Scanning Networks..");
     WiFi.disconnect(true, true);
     vTaskDelay(10 / portTICK_PERIOD_MS);
-    nets = WiFi.scanNetworks();
+    nets = wifiScanWithProgress(false, "Scanning Networks");
     for (int i = 0; i < nets; i++) {
         vTaskDelay(10 / portTICK_PERIOD_MS);
         String ssid = WiFi.SSID(i);

@@ -15,7 +15,7 @@
 // BLE Constants
 //=============================================================================
 
-#define SCANTIME 5
+#define SCANTIME 8
 #define SCANTYPE ACTIVE
 #define SCAN_INT 100
 #define SCAN_WINDOW 99

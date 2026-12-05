@@ -232,7 +232,15 @@ evo_ble_death sweep 10
 # Modül yoksa/hata varsa
 evo_ble_death sweep 10
 # Beklenen: [DEATH] SWEEP needs an NRF24 module (not detected)
+
+# Pin, SPI hızı (2 MHz), bit-bang MISO pull-up ve kayıt teşhisi için:
+evo_nrf diag
 ```
+
+> **`evo_nrf diag` nasıl okunur?**
+> - `bitbang: misoIn=0 misoPullup=0`: `G4 (MISO)` pini harici olarak toprağa/LOW'a çekiliyor demektir (3.3 V besleme ulaşmıyor, 5 V adaptör `EXT_5V` açık değil, 2×4 sırası ters bağlanmış ya da modül arızalı).
+> - `bitbang: misoIn=0 misoPullup=1`: Hat boşta (floating); `CSN=G8`, `SCK=G5` veya `MISO=G4` jumper teması gevşek.
+> - `raw@2000kHz STATUS=0x0E ... nrf_start=OK isChipConnected=yes`: Donanım ve 2 MHz SPI bağlantısı doğrulandı.
 
 ### Donanım seviyesinde
 

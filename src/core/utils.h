@@ -9,6 +9,10 @@ void updateClockTimezone();
 #if !defined(HAS_RTC)
 void restorePersistedClock();
 #endif
+#ifdef BRUCE_EVOLUTION
+void persistClockEpoch();
+void adjustClockOffset(int32_t deltaSeconds);
+#endif
 void updateTimeStr(struct tm timeInfo);
 void showDeviceInfo();
 String formatTimeDecimal(uint32_t totalMillis);

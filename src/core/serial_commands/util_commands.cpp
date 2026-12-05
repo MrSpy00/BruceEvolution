@@ -460,8 +460,12 @@ uint32_t evoNrfCallback(cmd *c) {
         serialDevice->println("nrf24 profile: no-capacitor (PA_LOW, safer on a sagging rail)");
         return true;
     }
+    if (arg == "diag" || arg == "probe" || arg == "test") {
+        nrfDiagPrint(serialDevice);
+        return true;
+    }
 
-    serialDevice->println("usage: evo_nrf [status|cap|nocap]");
+    serialDevice->println("usage: evo_nrf [status|cap|nocap|diag]");
     return false;
 }
 

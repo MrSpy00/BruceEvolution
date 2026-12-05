@@ -51,54 +51,78 @@ void evoDiagBleScan(SerialDevice *out, int seconds) {    if (!out) return;
     scan->setDuplicateFilter(false);
     scan->setMaxResults(0xFF);
 
-# if __has_include(<NimBLEExtAdvertising.h>)
+#if __has_include(<NimBLEExtAdvertising.h>)
     BLEScanResults results = scan->getResults((uint32_t)seconds * 1000, false);
 # else
     BLEScanResults results = scan->start((uint32_t)seconds, false);
 # endif
 
+    // Stop scan & let the controller settle BEFORE issuing GATT connects, otherwise
+    // concurrent scan activity causes flaky connect failures on valid nearby devices.
+    scan->stop();
+    vTaskDelay(pdMS_TO_TICKS(120));
+
     int count = results.getCount();
     out->printf("[BLE] %d device(s)\n", count);
 
-    int unnamed = 0;
+    struct DiagDev {
+        String label;
+        String mac;
+        uint8_t type;
+        int rssi;
+        NimBLEAddress addr;
+    };
+    std::vector<DiagDev> devs;
+    devs.reserve(count);
     for (int i = 0; i < count; i++) {
         const NimBLEAdvertisedDevice *dev = results.getDevice(i);
-        String label = bleAdvertisementLabel(dev, false);
+        if (!dev) continue;
+        DiagDev d;
+        d.addr = dev->getAddress();
+        d.label = bleAdvertisementLabel(dev, false);
+        d.mac = String(d.addr.toString().c_str());
+        d.type = dev->getAddressType();
+        d.rssi = dev->getRSSI();
         out->printf(
             "[BLE] %s | %s | type=%u | rssi=%d\n",
-            (label.length() ? label : String("<no name>")).c_str(),
-            dev->getAddress().toString().c_str(), (unsigned)dev->getAddressType(), dev->getRSSI()
+            (d.label.length() ? d.label : String("<no name>")).c_str(),
+            d.mac.c_str(), (unsigned)d.type, d.rssi
         );
-
-        // Only a few GATT reads: each one is a short connection and the point
-        // is to prove the resolver works, not to slow the scan down.
-        if (!label.length() && unnamed < 3) {
-            String name, model, vendor;
-            if (bleResolveGattIdentity(dev->getAddress(), name, model, vendor)) {
-                out->printf(
-                    "[BLE-GATT] %s -> name=%s model=%s vendor=%s\n",
-                    dev->getAddress().toString().c_str(), name.c_str(), model.c_str(), vendor.c_str()
-                );
-            } else {
-                out->printf(
-                    "[BLE-GATT] %s -> no readable identity\n", dev->getAddress().toString().c_str()
-                );
-            }
-            unnamed++;
-        }
+        devs.push_back(std::move(d));
     }
 
     scan->clearResults();
-    scan->stop();
-    // Let the controller finish tearing the scan down before connecting for
-    // GATT, otherwise the same device resolves on one run and not the next.
-    vTaskDelay(pdMS_TO_TICKS(120));
+
+    // Try GATT identity resolution on up to 6 strongest-RSSI unnamed devices.
+    int unnamed = 0;
+    for (int pass = 0; pass < (int)devs.size() && unnamed < 6; pass++) {
+        int best = -1;
+        for (int i = 0; i < (int)devs.size(); i++) {
+            if (!devs[i].label.length() && devs[i].rssi > -92) {
+                if (best < 0 || devs[i].rssi > devs[best].rssi) best = i;
+            }
+        }
+        if (best < 0) break;
+        devs[best].label = "tried";
+        unnamed++;
+
+        String name, model, vendor;
+        if (bleResolveGattIdentity(devs[best].addr, name, model, vendor)) {
+            out->printf(
+                "[BLE-GATT] %s -> name=%s model=%s vendor=%s\n",
+                devs[best].mac.c_str(), name.c_str(), model.c_str(), vendor.c_str()
+            );
+        } else {
+            out->printf(
+                "[BLE-GATT] %s -> no readable identity\n", devs[best].mac.c_str()
+            );
+        }
+    }
+
     // Restore the caller's world: the diagnostic did not own this stack, so it
     // must not leave a controller allocated that the next feature has to fight.
     if (!wasInitialized) {
-        // GATT identity reads leave a disconnect pending; stopping the host in
-        // the same tick prints "ble_hs_stop: failed to terminate connection".
-        vTaskDelay(pdMS_TO_TICKS(150));
+        if (unnamed > 0) vTaskDelay(pdMS_TO_TICKS(280));
         radioSafeBleDeinit();
     }
 #else

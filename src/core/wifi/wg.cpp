@@ -4,6 +4,7 @@ bool isConnectedWireguard = false;
 #include "core/display.h"
 #include "core/mykeyboard.h"
 #include "core/sd_functions.h"
+#include "core/utils.h"
 #include "core/wifi/wifi_common.h"
 #include <WireGuard-ESP32.h>
 #include <globals.h>
@@ -121,9 +122,9 @@ void wg_setup() {
     padprintln("");
     padprintln("Syncing time...");
 
-    // Use the user's configured offset, not a hardcoded JST. WireGuard needs the
-    // clock to be roughly right for handshake timestamps, not to be in Tokyo.
-    configTime((long)(bruceConfig.tmz * 3600), bruceConfig.dst ? 3600 : 0, "pool.ntp.org", "time.cloudflare.com");
+    // Use the user's configured timezone/NTP helper without mutating Newlib TZ
+    // via configTime(), which would otherwise double-shift ESP32Time/rtc offsets.
+    updateClockTimezone();
 
     padprintln("Initializing tunnel...");
     wg.begin(local_ip, private_key, endpoint_address, public_key, endpoint_port);
