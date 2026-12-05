@@ -133,14 +133,25 @@ static void time_persist_task(void *param) {
     Preferences prefs;
     uint32_t last_write_ms = 0;
     bool saved = false;
+    int64_t last_written_epoch = 0;
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(60000)); // wake every minute
+        // Wake often while the clock is unset so an NTP/GPS sync is persisted at
+        // once; a reboot within the first minute used to lose it entirely.
+        vTaskDelay(pdMS_TO_TICKS(clock_set ? 15000 : 2000));
         if (!clock_set) continue;
-        // Save promptly the first time the clock is set, then at most every 5 min.
-        if (saved && (millis() - last_write_ms) < CLOCK_PERSIST_INTERVAL_MS) continue;
+
+        int64_t now_epoch = (int64_t)rtc.getEpoch();
+        bool first_save = !saved;
+        bool moved = now_epoch > last_written_epoch + 5; // NTP/GPS corrected it
+        bool interval_due = (millis() - last_write_ms) >= CLOCK_PERSIST_INTERVAL_MS;
+        // First sync saves at once; afterwards only when the time moved or the
+        // interval elapsed, so NVS wear stays bounded.
+        if (!first_save && !(moved && interval_due) && !interval_due) continue;
+
         if (prefs.begin(CLOCK_PERSIST_NS, false)) {
-            prefs.putULong(CLOCK_PERSIST_KEY, (uint32_t)rtc.getEpoch());
+            prefs.putULong(CLOCK_PERSIST_KEY, (uint32_t)now_epoch);
             prefs.end();
+            last_written_epoch = now_epoch;
             last_write_ms = millis();
             saved = true;
         }

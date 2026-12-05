@@ -238,9 +238,23 @@ evo_nrf diag
 ```
 
 > **`evo_nrf diag` nasıl okunur?**
-> - `bitbang: misoIn=0 misoPullup=0`: `G4 (MISO)` pini harici olarak toprağa/LOW'a çekiliyor demektir (3.3 V besleme ulaşmıyor, 5 V adaptör `EXT_5V` açık değil, 2×4 sırası ters bağlanmış ya da modül arızalı).
+> - `bitbang: misoIn=0 misoPullup=0`: `G4 (MISO)` pini harici olarak toprağa/LOW'a çekiliyor demektir (3.3 V besleme ulaşmıyor, 2×4 sırası ters bağlanmış ya da modül arızalı). **Bu ölçüm 3 ms pull-up beklemesiyle yapılır**, yani hat kapasitesi/uzun kablo bu sonucu yanıltmaz.
 > - `bitbang: misoIn=0 misoPullup=1`: Hat boşta (floating); `CSN=G8`, `SCK=G5` veya `MISO=G4` jumper teması gevşek.
 > - `raw@2000kHz STATUS=0x0E ... nrf_start=OK isChipConnected=yes`: Donanım ve 2 MHz SPI bağlantısı doğrulandı.
+> - `isPVariant=n/a`: yalnızca `isChipConnected=no` iken görünür. Ölü MISO hattında iki FEATURE okuması da `0x00` dönüp eşit olduğu için eskiden yanlışlıkla `yes` yazıyordu; artık modül yanıt vermiyorsa varyant iddia edilmez.
+
+### Ölçülmüş referans sonuç (modül bağlı, kapasitör yok)
+
+```text
+bitbang: misoIn=0 misoPullup=0 | ST=0x00 CFG=0x00 AW=0x00 -> wr0C/rd=0x00 (ST=0x00)
+raw@2000kHz STATUS=0x00 CONFIG=0x00 EN_AA=0x00 SETUP_AW=0x00 RF_SETUP=0x00
+nrf_start=FAIL isChipConnected=no isPVariant=n/a
+```
+
+Bu çıktı **yazılım sorunu değildir**: tüm registerlar `0x00` ve MISO 3 ms pull-up ile bile LOW
+kalıyor. Sırasıyla kontrol et: `3V3` gerçekten geliyor mu (pin 13), `GND` ortak mı (pin 1),
+modülün 2×4 pin sırası ters mi takıldı, ve PA+LNA modülü beslemesiz mi kaldı. Modül başka bir
+kartla da doğrulanmalı.
 
 ### Donanım seviyesinde
 

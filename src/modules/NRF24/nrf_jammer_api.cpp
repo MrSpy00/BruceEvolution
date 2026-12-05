@@ -22,17 +22,30 @@ static byte bleDataChannels[] = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11,
                                  19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36};
 
 bool isNRF24Available() {
-    if (!nrf24Initialized) {
-        NRF24_MODE mode = nrf_setMode();
-        if (nrf_start(mode)) {
-            if (CHECK_NRF_SPI(mode)) {
-                NRFradio.setPALevel(RF24_PA_MAX);
-                NRFradio.setAddressWidth(3);
-                NRFradio.setPayloadSize(2);
-                NRFradio.setDataRate(RF24_2MBPS);
-            }
-            nrf24Initialized = true;
+    if (nrf24Initialized) {
+        // A module that browned out or lost a jumper mid-session must not keep
+        // reporting ACTIVE. One register read is cheap; a frozen carrier is not.
+        if (CHECK_NRF_SPI(nrf_setMode()) && !NRFradio.isChipConnected()) {
+            nrf24Initialized = false;
         }
+        return nrf24Initialized;
+    }
+
+    NRF24_MODE mode = nrf_setMode();
+    if (nrf_start(mode)) {
+        if (CHECK_NRF_SPI(mode)) {
+            // Use the selected profile, never a blind PA_MAX: a capacitor-less
+            // PA+LNA module at max power is the exact case that resets the board.
+#ifdef BRUCE_EVOLUTION
+            NRFradio.setPALevel(nrf24PowerLevel());
+#else
+            NRFradio.setPALevel(RF24_PA_MAX);
+#endif
+            NRFradio.setAddressWidth(3);
+            NRFradio.setPayloadSize(2);
+            NRFradio.setDataRate(RF24_2MBPS);
+        }
+        nrf24Initialized = true;
     }
     return nrf24Initialized;
 }

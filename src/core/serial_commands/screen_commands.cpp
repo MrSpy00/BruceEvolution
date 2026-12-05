@@ -83,13 +83,18 @@ uint32_t hexColorCallback(cmd *c) {
 }
 
 uint32_t clockCallback(cmd *c) {
+    // A board without an RTC fabricates a placeholder at boot; printing it as
+    // "Current time" made the CLI disagree with `date`, which says "not set".
+    if (!clock_set) {
+        serialDevice->println("\nClock not set (no NTP/GPS sync yet)");
+        return true;
+    }
 #if defined(HAS_RTC)
     updateTimeStr(_rtc.getTimeStruct());
-    serialDevice->printf("\nCurrent time: %s", timeStr);
 #else
     updateTimeStr(rtc.getTimeStruct());
-    serialDevice->printf("\nCurrent time: %s", timeStr);
 #endif
+    serialDevice->printf("\nCurrent time: %s", timeStr);
     return true;
 }
 

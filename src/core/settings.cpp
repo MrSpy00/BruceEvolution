@@ -903,11 +903,12 @@ void setClock() {
              bool nextDst = !bruceConfig.dst;
              bruceConfig.setDST(nextDst);
 #ifdef BRUCE_EVOLUTION
-             if (wifiConnected || WiFi.getMode() != WIFI_MODE_NULL) {
-                 updateClockTimezone();
-             } else {
-                 adjustClockOffset(nextDst ? 3600 : -3600);
-             }
+             // Shift immediately so the flag and the clock can never disagree,
+             // then let NTP set the absolute time when the network allows it.
+             // updateClockTimezone() overwrites rather than adds, so this cannot
+             // double-shift when the sync succeeds.
+             adjustClockOffset(nextDst ? 3600 : -3600);
+             if (wifiConnected || WiFi.getMode() != WIFI_MODE_NULL) { updateClockTimezone(); }
 #else
              updateClockTimezone();
 #endif
@@ -1085,7 +1086,17 @@ void setClock() {
 #else
         setenv("TZ", "UTC0", 1);
         tzset();
-        rtc.setTime(0, mn, hour24, 20, 06, CURRENT_YEAR); // send me a gift, @Pirata!
+        // Keep today's date: the old call hardcoded day 20 / month 06, so every
+        // manual time set moved the calendar to 20 June and every screen that
+        // shows a date (logs, sniffers, NTP checks) was wrong afterwards.
+        struct tm nowTm = {};
+        {
+            time_t nowEpoch = 0;
+            time(&nowEpoch);
+            struct tm *nowLocal = gmtime(&nowEpoch); // TZ is UTC0 here
+            if (nowLocal) nowTm = *nowLocal;
+        }
+        rtc.setTime(0, mn, hour24, nowTm.tm_mday, nowTm.tm_mon + 1, nowTm.tm_year + 1900);
         struct tm t = rtc.getTimeStruct();
         time_t epoch = mktime(&t);
         struct timeval tv = {.tv_sec = epoch};

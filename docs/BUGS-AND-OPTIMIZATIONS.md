@@ -423,3 +423,69 @@ Bu bölüm, BLE ekranlarında cihazların yalnızca MAC göstermesi, rastgele ad
   - `m5stack-sticks3-evolution`: RAM `132,412 B` (`40.4%`), Flash `4,699,943 B` (`56.0%`), merged `.bin` `4,766,016 B` (`SHA-256: 43AFC1E7E9334EEAEB00687979869E51995FD03C9B6DB099A023019B491CBDE6`)
   - `m5stack-sticks3-evolution-lite`: RAM `116,316 B` (`35.5%`), Flash `2,804,115 B` (`33.4%`), merged `.bin` `2,870,160 B` (`SHA-256: 9D828B3A98A59883493E7BA9E527944949B5B525D77D987A8F9D9C1D089929AD`)
   - Stok `m5stack-sticks3` (referans): RAM `133,652 B` (`40.8%`), Flash `4,772,303 B` (`56.9%`), merged `.bin` `4,838,384 B` (temiz derlendi)
+
+### 5.14 Sahte basari, isim cozumleme, canli sayac, saat ve BLE Death duzeltmeleri (v0.3)
+
+Bu bolum, kullanicinin bildirdigi "bazi ozellikler success diyor ama hicbir sey yapmiyor /
+connection failed" sikayetlerinin kok nedenlerini ve olculmus duzeltmeleri kaydeder.
+
+- **Sahte basari #1 - Ducky Script (`HIDDuckyService::executeDuckyScript`, `forceInjectDuckyScript`):**
+  - `bool success = true` ile basliyordu ve script sadece yorum/DELAY icerdiginde hicbir HID
+    raporu gonderilmeden "Ducky Script executed!" gosteriliyordu. Artik `sentAny` takip edilir;
+    hicbir tus komutu yoksa `No key commands in script` ile **basarisiz** raporlanir.
+- **Sahte basari #2 - DoS connection flood (`DoSAttackServiceClass::connectionFlood`):**
+  - Hedefin tek bir baglantiyi kabul etmesi normal BLE davranisidir; "Connection flood completed"
+    yanilticiydi. Artik `Accepted` / `Refused-timeout` sayilir, sonuc ekrani gercek sayilari gosterir.
+- **Sahte basari #3 - Advertising spam:** "Sent N advertisements" yerine gercekte yapilan
+  sey olan "N ad cycles" raporlanir (radyo paket basina sayac vermez).
+- **Isim cozumleme kok nedeni (`ble_names.cpp`, `BLE_Suite.cpp`):**
+  - **Asil hata:** `bleScanDevices()` ismi olmayan cihazda `name = address` (MAC) yaziyordu.
+    GATT gecisi "isim == adres" kontroluyle bu cihazlari **zaten cozulmus** sayip atliyordu; bu
+    yuzden ayni cihaz bir taramada isimli, digerinde ciplak MAC gorunuyordu. Artik bos string
+    "kimlik yok" demektir ve GATT adayi olur.
+  - `bleAdvertisementLabel(dev, false)` artik sinif etiketi ("Windows Device", "Apple Device",
+    "Audio", "Headset"...) **dondurmez**; bu etiketler gercek urun adi sanilip GATT okumasini
+    engelliyordu. Sinif etiketleri yalnizca `allowGenericLabel=true` (sadece ekran) yolunda uretilir.
+  - Yeni `bleLabelIsGeneric()` ile "vendor + type" ve ciplak sinif etiketleri ayirt edilir; bu
+    etiketler artik GATT adayidir ve listede `[MAC son 2 oktet]` ile birlikte gosterilir.
+  - GATT aday limiti 8 -> 16, `MAX_RESULTS 0xFF` korunur.
+- **Tarama suresi ve agresif GATT tekrar denemesi (`ble_names.cpp`):**
+  - Olcum: 8 s istenen tarama **16-28 s** suruyordu; nedeni her isimsiz cihaz icin 3 kez yeniden
+    baglanma denemesiydi (basarisiz cihazlar her taramada tekrar deneniyordu).
+  - `bleRecentlyFailed()` / `bleMarkFailed()` eklendi: baglanmayi reddeden veya kimlik vermeyen
+    cihaz 120 s boyunca GATT adayi olmaz. Olculmus sonuc: ayni tarama **28.1 s -> 10.0 s**.
+- **Canli sayac (`ble_common.cpp`, `BLE_Suite.cpp`):**
+  - Saniye tabanli geri sayim "8s" degerinde donmus gorunuyordu; artik 100 ms yenileme ile
+    `Scanning 7.3s left - N found` biciminde ondalikli gosterilir.
+- **Saat/UTC (`main.cpp`, `utils.cpp`, `screen_commands.cpp`, `settings.cpp`):**
+  - **Kok neden 1:** RTC cipligi olmayan M5StickS3'te `init_clock()` sabit bir tarih (20 Haziran)
+    yazip `clock_set = true` yapiyordu; durum cubugu ve CLI **uydurma** bir saati dogru gibi
+    gosteriyordu. Artik placeholder sonrasi `clock_set = false`; NVS'te gecerli zaman varsa
+    `restorePersistedClock()` true yapar. `clock` CLI komutu da `date` ile tutarli sekilde
+    `Clock not set (no NTP/GPS sync yet)` der.
+  - **Kok neden 2:** "Set Time Manually" yolu `rtc.setTime(0, mn, hour24, 20, 06, CURRENT_YEAR)`
+    ile gun/ayi **sabit 20 Haziran** yaziyordu; her manuel saat ayari takvimi bozuyordu. Artik
+    mevcut gun/ay/yil korunur.
+  - **Kok neden 3 (DST cift kaymasi):** Cevrimici DST degisiminde `updateClockTimezone()` zaten
+    `+3600` ekliyordu; NTP basarisiz olursa bayrak degisiyor ama saat kaymiyordu. Artik once
+    deterministik `adjustClockOffset(+/-3600)`, sonra (ag varsa) NTP mutlak zamani yazar; iki yol
+    birbirinin uzerine yazdigi icin cift kayma olmaz.
+  - NVS kaliciligi: ilk senkron aninda yazilir (60 s beklemez), sonra 5 dk aralikla.
+- **BLE Death Attack (`ble_death.cpp/.h`, `BLE_Suite.cpp`):**
+  - Menude zaten ana `Bluetooth > BLE Death Attack` girisinde (BLE Suite icinde degil).
+  - Yeni **`BLOCK`** modu: hedefin baglantisini calisma suresi boyunca surekli geri alir; nRF24
+    varsa tasiyici da acilir. Rapor "Kept the link down for Ns" der ve **"Stops the moment you
+    let go"** uyarisini ekler; kalici devre disi birakma iddia edilmez.
+- **nRF24 - durust teshis (`nrf_jammer_api.cpp`, `nrf_common.cpp`):**
+  - `isNRF24Available()` her cagride `isChipConnected()` ile canli kontrol yapar; modul oturum
+    ortasinda duserse "ACTIVE" gostermez.
+  - Profil artik zorunlu `RF24_PA_MAX` yerine `nrf24PowerLevel()` kullanir (kondansatorsuz modul
+    icin brownout korumasi).
+  - `isPVariant()` yalnizca `isChipConnected()` dogruysa raporlanir: olu MISO hattinda iki FEATURE
+    okumasi da `0x00` donup esit oldugu icin eskiden yanlislikla `isPVariant=yes` yaziyordu.
+  - MISO pull-up testi 20 us -> 3 ms: uzun jumper kablosunun hat kapasitesi 20 us'de dolmuyor ve
+    saglikli hat "kisa devre" gibi gorunuyordu.
+  - **COM10 olcumu (modul bagli, kondansator yok):** `misoIn=0 misoPullup=0`, tum registerlar
+    `0x00`, `nrf_start=FAIL isChipConnected=no isPVariant=n/a`. Yani modul **gercekten
+    algilanmiyor** ve bu yazilim degil **donanim/kablolama** sorunudur: G4 (MISO) harici olarak
+    LOW'a cekiliyor (3V3 besleme yok, 2x4 pin sirasi ters veya EXT_5V adaptor kapali).

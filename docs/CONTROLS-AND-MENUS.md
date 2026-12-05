@@ -56,7 +56,7 @@ Ana menü görünümünü `Config > Display & UI > Menu Layout` içinden **Carou
 ### BLE
 - **BLE Scan / BLE Sniffer:** Yakındaki BLE cihazlarını, reklam paketlerini ve üretici verilerini (Apple Continuity, Samsung, FastPair) listeler.
 - **BLE Spam:** Apple, Samsung, Android FastPair ve Microsoft SwiftPair pop-up saldırıları.
-- **BLE Death Attack (v0.2):** Bağlantı düşürme / engelleme modülü. `Sweep` (nRF24 gerektirir, 2.4 GHz reklam kanallarında atlamalı taşıyıcı), `Link Drop` (tek hedef: bağlan → kısa tut → kes), `Flood` (tek hedefe seri bağlantı denemesi), `Mass` (tek taramada bulunan tüm cihazlara drop + flood). Süre 10/20/30/60 s. `Esc` her an durdurur; rapor yalnızca ölçülen sonucu yazar.
+- **BLE Death Attack (v0.3):** Bağlantı düşürme / engelleme modülü. `Sweep` (nRF24 gerektirir, 2.4 GHz reklam kanallarında atlamalı taşıyıcı), `Link Drop` (tek hedef: bağlan → kısa tut → kes), `Flood` (tek hedefe seri bağlantı denemesi), `Mass` (tek taramada bulunan tüm cihazlara drop + flood), **`Block` (yeni:** çalışma süresi boyunca hedefin bağlantısını sürekli geri alır; nRF24 varsa taşıyıcı da açılır). Süre 10/20/30/60 s. `Esc` her an durdurur; rapor yalnızca ölçülen sonucu yazar ve `Block` için "Stops the moment you let go" uyarısını ekler.
 - **BLE Suite:** Hedefli GATT analizi, FastPair/HFP/Ninebot modülleri (Death Attack artık burada değil, ana Bluetooth menüsünde).
 - **Bad BLE / BLE Keyboard / Media Cmds / Presenter mode:** Telefon/bilgisayara Bluetooth klavye veya medya kumandası olarak bağlanıp DuckyScript çalıştırır.
 - **iBeacon:** Özel UUID/Major/Minor yayını.

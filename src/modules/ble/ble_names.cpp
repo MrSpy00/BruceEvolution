@@ -334,10 +334,48 @@ struct BleIdentityCacheEntry {
     char name[32];
 };
 constexpr size_t BLE_CACHE_CAP = 32;
+
+// Devices that just refused a GATT connect (beacons, unpaired trackers, phones
+// with a closed GATT server). Remembering them keeps a scan from spending its
+// whole budget retrying the same silent advertiser on every pass.
+constexpr size_t BLE_FAIL_CAP = 32;
+constexpr unsigned long BLE_FAIL_TTL_MS = 120000;
+struct BleFailEntry {
+    char mac[18];
+    unsigned long at;
+};
 BleIdentityCacheEntry s_bleCache[BLE_CACHE_CAP] = {};
 size_t s_bleCacheCount = 0;
 size_t s_bleCacheWriteIdx = 0;
+BleFailEntry s_bleFail[BLE_FAIL_CAP] = {};
+size_t s_bleFailCount = 0;
+size_t s_bleFailWriteIdx = 0;
 } // namespace
+
+static bool bleRecentlyFailed(const String &mac) {
+    unsigned long now = millis();
+    for (size_t i = 0; i < s_bleFailCount; ++i) {
+        if (mac.equals(s_bleFail[i].mac)) {
+            // Expired entries simply stop matching; no need to erase them.
+            return (now - s_bleFail[i].at) < BLE_FAIL_TTL_MS;
+        }
+    }
+    return false;
+}
+
+static void bleMarkFailed(const String &mac) {
+    for (size_t i = 0; i < s_bleFailCount; ++i) {
+        if (mac.equals(s_bleFail[i].mac)) {
+            s_bleFail[i].at = millis();
+            return;
+        }
+    }
+    size_t idx = (s_bleFailCount < BLE_FAIL_CAP) ? s_bleFailCount++ : s_bleFailWriteIdx;
+    s_bleFailWriteIdx = (idx + 1) % BLE_FAIL_CAP;
+    strncpy(s_bleFail[idx].mac, mac.c_str(), sizeof(s_bleFail[idx].mac) - 1);
+    s_bleFail[idx].mac[sizeof(s_bleFail[idx].mac) - 1] = '\0';
+    s_bleFail[idx].at = millis();
+}
 
 String bleCacheLookupName(const NimBLEAddress &address) {
     if (address.isNull()) return "";
@@ -433,6 +471,8 @@ static String bleManufacturerSpecificLabel(uint16_t companyId, const std::string
 String bleAdvertisementLabel(const NimBLEAdvertisedDevice *device, bool allowGenericLabel) {
     if (!device) return "";
 
+    // A real advertisement name wins and is worth caching: it is the vendor's
+    // own string, not a guess.
     String name = bleSanitizeName(String(device->getName().c_str()));
     if (name.length()) {
         bleCacheRemember(device->getAddress(), name);
@@ -468,12 +508,16 @@ String bleAdvertisementLabel(const NimBLEAdvertisedDevice *device, bool allowGen
             return "Google Device";
     }
 
-    // Vendor & subtype from the company id in manufacturer data.
+    // Caller explicitly asked for a bare-MAC fallback (usually a display path
+    // that will not connect): return the cheap descriptors below.
+    // Otherwise the caller is deciding whether a GATT read is still worthwhile,
+    // so return "" — a class descriptor must not be mistaken for a real name.
     String vendor;
     std::string manuf = device->getManufacturerData();
     if (manuf.size() >= 2) {
         uint16_t cid = (uint16_t)(uint8_t)manuf[0] | ((uint16_t)(uint8_t)manuf[1] << 8);
         String specific = bleManufacturerSpecificLabel(cid, manuf);
+        if (specific.length() && !allowGenericLabel) return ""; // not a product name
         if (specific.length()) return specific;
         vendor = bleVendorFromCompanyId(cid);
     }
@@ -503,12 +547,40 @@ String bleAdvertisementLabel(const NimBLEAdvertisedDevice *device, bool allowGen
 
     String type = bleAppearanceLabel(device->getAppearance());
     if (!type.length()) type = svcType;
+
+    // A conclusion-only label ("Audio", "Windows Device") is still a class, not
+    // an identity. Suppress it when the caller is about to try GATT.
+    if (!allowGenericLabel) return "";
+
     if (vendor.length() && type.length()) return vendor + " " + type;
     if (vendor.length()) return vendor + " device";
     if (type.length()) return type;
 
-    if (allowGenericLabel && device->getAddressType() != BLE_ADDR_PUBLIC) return "Random device";
+    if (device->getAddressType() != BLE_ADDR_PUBLIC) return "Random device";
     return "";
+}
+
+bool bleLabelIsGeneric(const String &label) {
+    if (!label.length()) return true;
+
+    // Class descriptors the fallback chain invents. None of them is a product
+    // name, so a GATT read can still do better than what is on screen.
+    static const char *const generic[] = {
+        "Random device",   "Audio",      "Headset",     "HID",         "Sensor",
+        "Phone",           "Computer",   "Watch",       "Clock",       "Display",
+        "Remote",          "Glasses",    "Tag",         "Keyring",     "Media Player",
+        "Scanner",         "Heart Sensor", "Keyboard",  "Mouse",       "Joystick",
+        "Gamepad",         "Tablet",     "Card Reader", "Pen",         "Barcode Scanner",
+        "Touchpad",        "Fitness Sensor", "Cycling Sensor", "Oximeter", "Scale",
+        "Scooter",         "Fitness Tracker", "Earbuds", "Hearing Aid", nullptr
+    };
+    for (int i = 0; generic[i] != nullptr; i++) {
+        if (label.equalsIgnoreCase(generic[i])) return true;
+    }
+
+    // "<Vendor> device" / "<Vendor> <Type>" are still only a make, not a model.
+    if (label.endsWith(" device")) return true;
+    return false;
 }
 
 static String bleReadGattChar(NimBLEClient *client, const NimBLEUUID &serviceUuid, const NimBLEUUID &charUuid) {
@@ -560,6 +632,12 @@ bool bleResolveGattIdentity(
     vendor = "";
     if (address.isNull() || !NimBLEDevice::isInitialized()) return false;
 
+    // A device that refused a moment ago will refuse again. Skipping it keeps
+    // one scan from burning its whole budget on the same silent advertiser.
+    String macKey = String(address.toString().c_str());
+    macKey.toUpperCase();
+    if (bleRecentlyFailed(macKey)) return false;
+
     NimBLEClient *client = NimBLEDevice::createClient();
     if (!client) return false;
 
@@ -604,9 +682,12 @@ bool bleResolveGattIdentity(
         // and stopping the host immediately after trips "ble_hs_stop: failed to
         // terminate connection" on the next deinit.
         delay(120);
+    } else {
+        bleMarkFailed(macKey);
     }
     NimBLEDevice::deleteClient(client);
     String best = name.length() ? name : (model.length() ? model : (vendor.length() ? vendor + " device" : ""));
     if (best.length()) bleCacheRemember(address, best);
+    if (!best.length()) bleMarkFailed(macKey); // reachable but no identity
     return name.length() || model.length() || vendor.length();
 }

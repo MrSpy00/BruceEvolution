@@ -200,6 +200,8 @@ void ble_scan() {
     tft.setTextSize(FP);
 
     try {
+        // Active scan keeps the controller listening through its full window, so
+        // every advertiser in range is caught instead of only the strongest few.
         if (!pBLEScan->start(window * 1000, false)) {
             displayError("BLE scan failed to start");
             return;
@@ -208,12 +210,17 @@ void ble_scan() {
         uint32_t started = millis();
         uint32_t lastPaint = 0;
         while (pBLEScan->isScanning()) {
-            if (millis() - lastPaint > 200) {
+            // Repaint on a short cadence and show tenths: a whole-second
+            // countdown looks frozen because the number only moves once a
+            // second while the device list climbs underneath it.
+            if (millis() - lastPaint > 100) {
                 lastPaint = millis();
-                int left = window - (int)((millis() - started) / 1000);
-                if (left < 0) left = 0;
+                uint32_t elapsed = millis() - started;
+                uint32_t total = (uint32_t)window * 1000;
+                uint32_t leftMs = (elapsed < total) ? (total - elapsed) : 0;
                 int found = (int)pBLEScan->getResults().getCount();
-                String line = String("Scanning ") + left + "s left - " + String(found) + " found";
+                String line = String("Scanning ") + String(leftMs / 1000) + "." +
+                              String((leftMs % 1000) / 100) + "s left - " + String(found) + " found";
                 tft.fillRect(8, 30, tftWidth - 16, 12, bruceConfig.bgColor);
                 tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
                 tft.drawString(line, 8, 30, 1);
@@ -231,7 +238,8 @@ void ble_scan() {
         int maxToProcess = min(deviceCount, MAX_DISPLAY_DEVICES);
 
         struct ScanRow {
-            String name;
+            String name;   // resolved identity (may stay empty)
+            String label;  // cheap advertised descriptor, always displayable
             String address;
             String signal;
             int rssi;
@@ -248,6 +256,7 @@ void ble_scan() {
             ScanRow row;
             row.addr = advertisedDevice->getAddress();
             row.name = bleAdvertisementLabel(advertisedDevice, false);
+            row.label = bleAdvertisementLabel(advertisedDevice, true);
             row.address = String(row.addr.toString().c_str());
             row.rssi = advertisedDevice->getRSSI();
             if (row.rssi == 0) row.rssi = -100;
@@ -295,11 +304,12 @@ void ble_scan() {
         });
 
         for (size_t i = 0; i < rows.size() && options.size() < MAX_DISPLAY_DEVICES; i++) {
+            // Prefer the GATT identity; otherwise show the advertised descriptor
+            // with the last two MAC octets so identical models stay distinct.
             String bt_name = rows[i].name;
-            if (bt_name.isEmpty()) {
-                bt_name = (rows[i].addrType != BLE_ADDR_PUBLIC) ? "Random device" : "<no name>";
-                bt_name += " [" + bleShortMacTail(rows[i].address) + "]";
-            }
+            if (bt_name.isEmpty()) bt_name = rows[i].label;
+            if (bt_name.isEmpty()) bt_name = "BLE device";
+            if (bleLabelIsGeneric(bt_name)) bt_name += " [" + bleShortMacTail(rows[i].address) + "]";
             String bt_address = rows[i].address;
             String bt_signal = rows[i].signal;
             String bt_title = bt_name + " (" + bt_signal + "dBm)";

@@ -66,7 +66,8 @@ void evoDiagBleScan(SerialDevice *out, int seconds) {    if (!out) return;
     out->printf("[BLE] %d device(s)\n", count);
 
     struct DiagDev {
-        String label;
+        String label;   // resolved identity, may stay empty
+        String advert;  // cheap advertised descriptor, for display
         String mac;
         uint8_t type;
         int rssi;
@@ -80,12 +81,14 @@ void evoDiagBleScan(SerialDevice *out, int seconds) {    if (!out) return;
         DiagDev d;
         d.addr = dev->getAddress();
         d.label = bleAdvertisementLabel(dev, false);
+        d.advert = bleAdvertisementLabel(dev, true);
         d.mac = String(d.addr.toString().c_str());
         d.type = dev->getAddressType();
         d.rssi = dev->getRSSI();
+        String shown = d.label.length() ? d.label : d.advert;
         out->printf(
             "[BLE] %s | %s | type=%u | rssi=%d\n",
-            (d.label.length() ? d.label : String("<no name>")).c_str(),
+            (shown.length() ? shown : String("<no name>")).c_str(),
             d.mac.c_str(), (unsigned)d.type, d.rssi
         );
         devs.push_back(std::move(d));
@@ -93,12 +96,15 @@ void evoDiagBleScan(SerialDevice *out, int seconds) {    if (!out) return;
 
     scan->clearResults();
 
-    // Try GATT identity resolution on up to 6 strongest-RSSI unnamed devices.
+    // Try GATT identity resolution on up to 6 strongest-RSSI devices that still
+    // lack a real product name (empty or only a class descriptor).
     int unnamed = 0;
     for (int pass = 0; pass < (int)devs.size() && unnamed < 6; pass++) {
         int best = -1;
         for (int i = 0; i < (int)devs.size(); i++) {
-            if (!devs[i].label.length() && devs[i].rssi > -92) {
+            if (devs[i].label == "tried") continue;
+            if (devs[i].label.length() && !bleLabelIsGeneric(devs[i].label)) continue;
+            if (devs[i].rssi > -92) {
                 if (best < 0 || devs[i].rssi > devs[best].rssi) best = i;
             }
         }

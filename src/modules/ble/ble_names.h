@@ -41,6 +41,12 @@ void bleCacheRemember(const NimBLEAddress &address, const String &label);
 // Pass allowGenericLabel=false before attempting GATT so generic labels don't mask GATT.
 String bleAdvertisementLabel(const NimBLEAdvertisedDevice *device, bool allowGenericLabel = true);
 
+// True when `label` is only a class descriptor ("Windows Device", "Apple
+// Device", "Audio") rather than a real product identity. Callers use this to
+// decide whether a GATT connect is still worth trying, instead of treating any
+// non-empty string as a resolved name.
+bool bleLabelIsGeneric(const String &label);
+
 // Short-lived GATT connection that reads Device Name (0x2A00), Model Number
 // (0x2A24) and Manufacturer Name (0x2A29). Checks & updates session cache.
 bool bleResolveGattIdentity(

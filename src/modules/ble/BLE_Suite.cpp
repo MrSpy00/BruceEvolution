@@ -2064,6 +2064,9 @@ bool HIDDuckyService::executeDuckyScript(NimBLEAddress target) {
     showAttackProgress("Executing Ducky Script...", TFT_BLUE);
     std::vector<DuckyCommand> commands = duckyEngine.getCommands();
     bool success = true;
+    // A script with no key commands (comments/DELAY only) sent nothing to the
+    // device; reporting "executed" for that was a false success.
+    bool sentAny = false;
     int currentDelay = defaultDelay;
 
     for (size_t i = 0; i < commands.size(); i++) {
@@ -2080,6 +2083,7 @@ bool HIDDuckyService::executeDuckyScript(NimBLEAddress target) {
                 success = false;
                 break;
             }
+            sentAny = true;
             delay(currentDelay);
         } else if (cmd.command == "GUI") {
             if (cmd.parameter.length() > 0) {
@@ -2087,6 +2091,7 @@ bool HIDDuckyService::executeDuckyScript(NimBLEAddress target) {
                     success = false;
                     break;
                 }
+                sentAny = true;
             }
             delay(currentDelay);
         } else if (cmd.command == "COMBO") {
@@ -2094,12 +2099,14 @@ bool HIDDuckyService::executeDuckyScript(NimBLEAddress target) {
                 success = false;
                 break;
             }
+            sentAny = true;
             delay(currentDelay);
         } else if (cmd.command == "SPECIAL") {
             if (!sendSpecialKey(pReportChar, cmd.parameter)) {
                 success = false;
                 break;
             }
+            sentAny = true;
             delay(currentDelay);
         }
     }
@@ -2110,6 +2117,10 @@ bool HIDDuckyService::executeDuckyScript(NimBLEAddress target) {
     cleanup.disable();
     delay(300);
 
+    if (success && !sentAny) {
+        showAttackResult(false, "No key commands in script");
+        return false;
+    }
     if (success) showAttackResult(true, "Ducky Script executed!");
     else showAttackResult(false, "Script execution failed");
     return success;
@@ -2181,6 +2192,7 @@ bool HIDDuckyService::forceInjectDuckyScript(
     showAttackProgress("Executing Ducky Script...", TFT_BLUE);
     std::vector<DuckyCommand> commands = duckyEngine.getCommands();
     bool success = true;
+    bool sentAny = false;
     int currentDelay = defaultDelay;
 
     for (size_t i = 0; i < commands.size(); i++) {
@@ -2193,6 +2205,7 @@ bool HIDDuckyService::forceInjectDuckyScript(
                 success = false;
                 break;
             }
+            sentAny = true;
             delay(currentDelay);
         } else if (cmd.command == "GUI") {
             if (cmd.parameter.length() > 0) {
@@ -2200,6 +2213,7 @@ bool HIDDuckyService::forceInjectDuckyScript(
                     success = false;
                     break;
                 }
+                sentAny = true;
             }
             delay(currentDelay);
         } else if (cmd.command == "COMBO") {
@@ -2207,12 +2221,14 @@ bool HIDDuckyService::forceInjectDuckyScript(
                 success = false;
                 break;
             }
+            sentAny = true;
             delay(currentDelay);
         } else if (cmd.command == "SPECIAL") {
             if (!sendSpecialKey(pReportChar, cmd.parameter)) {
                 success = false;
                 break;
             }
+            sentAny = true;
             delay(currentDelay);
         }
     }
@@ -2223,6 +2239,10 @@ bool HIDDuckyService::forceInjectDuckyScript(
     cleanup.disable();
     delay(300);
 
+    if (success && !sentAny) {
+        showAttackResult(false, "No key commands in script");
+        return false;
+    }
     if (success) showAttackResult(true, "Ducky Script injected!");
     else showAttackResult(false, "Script injection failed");
     return success;
@@ -2946,7 +2966,8 @@ bool DoSAttackServiceClass::connectionFlood(NimBLEAddress target) {
     if (!confirmAttack("WARNING: This may disrupt BLE. Continue?")) return false;
     showAttackProgress("Starting connection flood...", TFT_ORANGE);
 
-    bool anySuccess = false;
+    int connects = 0;
+    int refused = 0;
     const int MAX_ATTEMPTS = 20;
     for (int i = 0; i < MAX_ATTEMPTS; i++) {
         if (check(EscPress)) break;
@@ -2962,8 +2983,8 @@ bool DoSAttackServiceClass::connectionFlood(NimBLEAddress target) {
         if (pClient) {
             BLEStateManager::registerClient(pClient);
             pClient->setConnectTimeout(2 * 1000);
-            bool connected = pClient->connect(target, false);
-            if (connected) anySuccess = true;
+            if (pClient->connect(target, false)) connects++;
+            else refused++;
             BLEStateManager::unregisterClient(pClient);
             NimBLEDevice::deleteClient(pClient);
         }
@@ -2971,9 +2992,22 @@ bool DoSAttackServiceClass::connectionFlood(NimBLEAddress target) {
     }
 
     cleanup.disable();
-    if (anySuccess) showAttackResult(true, "Connection flood completed");
-    else showAttackResult(false, "Flood attack failed");
-    return anySuccess;
+
+    // A device accepting a connection is its normal job, not a flood effect.
+    // Report what the radio measured so a "success" means something happened.
+    std::vector<String> lines = {
+        "CONNECTION FLOOD",
+        "Target: " + String(target.toString().c_str()),
+        "",
+        "Attempts: " + String(MAX_ATTEMPTS),
+        "Accepted: " + String(connects),
+        "Refused/timeout: " + String(refused),
+        "",
+        connects == 0 ? "Target refused every attempt" : "Target kept accepting links",
+    };
+    bool worked = connects > 0;
+    showDeviceInfoScreen(worked ? "FLOOD RESULT" : "NO EFFECT", lines, worked ? TFT_ORANGE : TFT_RED, TFT_WHITE);
+    return worked;
 }
 
 bool DoSAttackServiceClass::advertisingSpam(NimBLEAddress target) {
@@ -3019,8 +3053,10 @@ bool DoSAttackServiceClass::advertisingSpam(NimBLEAddress target) {
 
     pAdvertising->stop();
     cleanup.disable();
+    // spamCount is advertisement *cycles* completed, which is what the radio
+    // actually did; the radio never reports a per-packet count.
     bool sent = spamCount > 0;
-    if (sent) showAttackResult(true, String("Sent " + String(spamCount) + " advertisements").c_str());
+    if (sent) showAttackResult(true, String("Sent " + String(spamCount) + " ad cycles").c_str());
     else showAttackResult(false, "No advertisement was sent");
     return sent;
 }
@@ -3383,7 +3419,11 @@ std::vector<FastPairDeviceInfo> FastPairExploitEngine::scanForFastPairDevices(in
         if (hasFastPair) {
             FastPairDeviceInfo info;
             info.address = device->getAddress();
-            info.name = name.length() ? name : String("Unknown FastPair");
+            // No identity yet: fall back to the advertised descriptor before
+            // resorting to "Unknown FastPair", which hides what the device is.
+            String displayName = name;
+            if (!displayName.length()) displayName = bleAdvertisementLabel(device, true);
+            info.name = displayName.length() ? displayName : String("Unknown FastPair");
             info.rssi = rssi;
             info.supportsFastPair = hasFastPair;
             info.connected = false;
@@ -4286,15 +4326,17 @@ static bool bleScanDevices(const char *title) {
         uint32_t lastPaint = 0;
         while (g_pBLEScan->isScanning()) {
             uint32_t elapsed = millis() - started;
-            if (millis() - lastPaint > 200) {
+            // Tenths of a second: a per-second countdown looks frozen on a 300 Hz
+            // panel while the "found" counter underneath keeps moving.
+            if (millis() - lastPaint > 100) {
                 lastPaint = millis();
-                int left = (elapsed / 1000 < (uint32_t)scanTime)
-                               ? scanTime - (int)(elapsed / 1000)
-                               : 0;
+                uint32_t total = (uint32_t)scanTime * 1000;
+                uint32_t leftMs = (elapsed < total) ? (total - elapsed) : 0;
                 // Live counter: the number of devices keeps climbing while the
                 // window counts down, so a short list is visibly a range problem
                 // instead of looking like a finished scan.
-                String line = String("Scanning ") + left + "s left - " +
+                String line = String("Scanning ") + String(leftMs / 1000) + "." +
+                              String((leftMs % 1000) / 100) + "s left - " +
                               String((int)g_pBLEScan->getResults().getCount()) + " found";
                 tft.fillRect(sg.listL, statusY, sg.listW, 8 * FP + 2, bruceConfig.bgColor);
                 tft.setTextColor(bleDim(), bruceConfig.bgColor);
@@ -4310,10 +4352,10 @@ static bool bleScanDevices(const char *title) {
             if (!device) continue;
 
             String address = String(device->getAddress().toString().c_str());
+            // "" means "no identity yet" — not the raw MAC. Storing the MAC here
+            // made the device compare equal to an already-resolved one, so it was
+            // skipped by the GATT pass and stayed a bare address forever.
             String name = bleAdvertisementLabel(device, false);
-            if (name.isEmpty() || name == "(null)" || name == "null" || name == "NULL") {
-                name = address;
-            }
             int rssi = device->getRSSI();
             if (rssi == 0) rssi = -100;
 
@@ -4357,18 +4399,21 @@ static bool bleScanDevices(const char *title) {
     // device would resolve on one attempt and not the next. Let it settle first.
     // Rank unnamed GATT lookup candidates by strongest RSSI so nearby phones and
     // wearables resolve reliably instead of timing out on -95 dBm beacons.
-    const int MAX_NAME_LOOKUPS = 8;
+    const int MAX_NAME_LOOKUPS = 16;
     int lookedUp = 0;
     if (heap_caps_get_free_size(MALLOC_CAP_DEFAULT) > 20000) {
         vTaskDelay(pdMS_TO_TICKS(120));
         std::vector<size_t> unnamedIdx;
         for (size_t i = 0; i < scannerData.deviceAddresses.size(); i++) {
-            if (scannerData.deviceNames[i] != scannerData.deviceAddresses[i]) continue;
+            bool unnamed = scannerData.deviceNames[i].length() == 0 ||
+                           scannerData.deviceNames[i] == scannerData.deviceAddresses[i] ||
+                           bleLabelIsGeneric(scannerData.deviceNames[i]);
+            if (!unnamed) continue;
             NimBLEAddress addr(
                 std::string(scannerData.deviceAddresses[i].c_str()), scannerData.deviceAddressTypes[i]
             );
             String cached = bleCacheLookupName(addr);
-            if (cached.length()) {
+            if (cached.length() && !bleLabelIsGeneric(cached)) {
                 scannerData.setDeviceName(i, cached);
                 continue;
             }
@@ -4397,6 +4442,8 @@ static bool bleScanDevices(const char *title) {
             if (bleResolveGattIdentity(addr, gattName, model, vendor)) {
                 String label = gattName;
                 if (!label.length()) label = model;
+                // GATT often exposes only Manufacturer Name. Keep it distributive
+                // so it stays honestly generic (and gets a MAC tail at display).
                 if (!label.length() && vendor.length()) label = vendor + " device";
                 if (label.length()) scannerData.setDeviceName(i, label);
             }
@@ -4404,13 +4451,17 @@ static bool bleScanDevices(const char *title) {
         }
     }
 
-    // Everything that still shows its MAC gets an honest generic label now that
-    // GATT has had its chance: a bare MAC in the list looks like a lookup that
+    // Everything that still has no identity gets an honest label now that GATT
+    // has had its chance: a bare MAC in the list looks like a lookup that
     // failed, when in truth the device advertises nothing and refuses reads.
     for (size_t i = 0; i < scannerData.deviceAddresses.size(); i++) {
-        if (scannerData.deviceNames[i] == scannerData.deviceAddresses[i] &&
-            scannerData.deviceAddressTypes[i] != BLE_ADDR_PUBLIC) {
-            scannerData.setDeviceName(i, "Random device");
+        if (scannerData.deviceNames[i].length() == 0 ||
+            scannerData.deviceNames[i] == scannerData.deviceAddresses[i]) {
+            String tail = bleShortMacTail(scannerData.deviceAddresses[i]);
+            scannerData.setDeviceName(
+                i,
+                (scannerData.deviceAddressTypes[i] != BLE_ADDR_PUBLIC ? "Random device " : "BLE device ") + tail
+            );
         }
     }
 
@@ -4946,12 +4997,13 @@ void showWelcomeScreen() {
 //=============================================================================
 
 void showBleDeathMenu() {
-    const int ITEMS = 5;
+    const int ITEMS = 6;
     const char *items[] = {
         "Sweep (block discovery)",
         "Link Drop (one target)",
         "Flood (one target)",
         "Mass (all scanned)",
+        "Block (keep it down)",
         "Back"
     };
 
@@ -4975,7 +5027,8 @@ void showBleDeathMenu() {
         const char *warning = choice == 0   ? "Sweep 2.4GHz advertising channels?"
                               : choice == 1 ? "Drop links to a selected device?"
                               : choice == 2 ? "Flood a selected device?"
-                                            : "Mass attack every scanned device?";
+                              : choice == 3 ? "Mass attack every scanned device?"
+                                            : "Keep a device blocked for the whole run?";
         if (!confirmAttack(warning)) continue;
 
         int durIdx = bleListLoop(

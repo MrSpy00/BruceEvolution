@@ -417,10 +417,14 @@ void init_clock() {
     timeinfo.tm_mday = 0x14;
     time_t epoch = mktime(&timeinfo);
     rtc.setTime(epoch);
-    clock_set = true;
     struct timeval tv = {.tv_sec = epoch};
     settimeofday(&tv, nullptr);
-    restorePersistedClock(); // override the default with the last-saved time (NVS) + start periodic save
+    // Seaside placeholder only: the M5StickS3 has no RTC, so this date is not
+    // real until NTP or a restored value provides one. Keeping clock_set true
+    // here made the status bar print a confident, wrong clock and stopped the
+    // NTP/UTC fixes from ever looking unsynced.
+    clock_set = false;
+    restorePersistedClock(); // sets clock_set when NVS had a plausible time
 #endif
 }
 

@@ -171,7 +171,6 @@ void BLENinebot::loop() {
             const NimBLEAdvertisedDevice *adv = results.getDevice(i);
             String name = bleAdvertisementLabel(adv);
             if (!name.length()) name = String(adv->getAddress().toString().c_str());
-
             deviceSelection.push_back(
                 {name, [&, adv](void) mutable {
                      redrawMainBorder();

@@ -203,8 +203,11 @@ static void nrfProbeBitBang(
     pinMode(miso, INPUT);
     delayMicroseconds(20);
     int rawIn = digitalRead(miso);
+    // A pull-up on a 10-20 cm jumper needs far more than 20 us to charge the
+    // line capacitance. Too short a settle reports a dead short on a perfectly
+    // healthy bus, which is exactly the wrong diagnosis to hand a user.
     pinMode(miso, INPUT_PULLUP);
-    delayMicroseconds(20);
+    delay(3);
     int puIn = digitalRead(miso);
 
     pinMode(sck, OUTPUT);
@@ -326,11 +329,15 @@ void nrfDiagPrint(SerialDevice *out) {
     nrfProbeRawSpi(out, spi, bruceConfigPins.NRF24_bus.cs, 500000);
 
     bool ok = nrf_start(NRF_MODE_SPI);
+    bool chip = ok && NRFradio.isChipConnected();
+    // isPVariant() compares two FEATURE reads. On a dead MISO both reads return
+    // 0x00 and compare equal, so it reports "yes" for a module that is not even
+    // answering. Only meaningful once the chip actually responds.
     out->printf(
         "nrf_start=%s isChipConnected=%s isPVariant=%s\r\n",
         ok ? "OK" : "FAIL",
-        NRFradio.isChipConnected() ? "yes" : "no",
-        NRFradio.isPVariant() ? "yes" : "no"
+        chip ? "yes" : "no",
+        chip ? (NRFradio.isPVariant() ? "yes" : "no") : "n/a"
     );
     if (ok) NRFradio.powerDown();
 }

@@ -16,6 +16,9 @@
 //   FLOOD        Repeated connection requests toward a target so its link layer
 //                is busy and its radio spends time answering instead of serving.
 //   MASS         LINK_DROP + FLOOD against every device from a fresh scan.
+//   BLOCK        Sustained campaign for the whole run: grab the link, drop it,
+//                and immediately try again so the peer never settles into a
+//                usable session with anyone nearby.
 //
 // Honesty rules: nothing here claims "device crashed". A drop is reported when
 // the peer stops responding to a connect attempt, and a sweep is reported with
@@ -26,6 +29,10 @@ enum BleDeathMode {
     BLE_DEATH_LINK_DROP,
     BLE_DEATH_FLOOD,
     BLE_DEATH_MASS,
+    // Sustained campaign: repeatedly take the link away and keep the peer's
+    // connection-accept path busy, so it cannot settle into a usable session
+    // with anybody nearby for the whole run.
+    BLE_DEATH_BLOCK,
 };
 
 struct BleDeathStats {
