@@ -177,6 +177,28 @@ BAD: []
 
 Sweep sonrası coredump bölgesi (`0x7F0000`, 64 KB) tamamen boş — hiçbir panic kaydı yok.
 
+### 3.2 v0.4 — BLE Spam: yayın gerçekten havada mı? (ölçüm ve kök neden)
+
+Şikâyet: "BLE Spam hiçbir türlü çalışmadı." Ölçüm, iddiayı iki ayrı kusura böldü.
+
+**Ölçüm düzeneği:** PC'deki MediaTek BT radyosu bağımsız alıcı (Python `bleak`); cihaz seri CLI üzerinden sürüldü. Doğrulama kriteri ekrandaki `sent` sayacı değil, **havadan gelen reklam paketleri**.
+
+1. **Yayın durdurma/başlatma döngüsü paket süresini yiyordu (`bleSpamSendTick`).**
+   - *Kök neden:* Her paket için `stop()` → `setAdvertisementData()` → `start()` yapılıyordu. Legacy advertising zaten payload'ı her aralıkta kendisi tekrar yayınlar; bu döngü paket başına bir HCI turu ödüyor, DMA tamponunu yeniden kuruyor ve hava süresinin büyük kısmını boşa harcıyordu. Ayrıca `setAdvertisementData()` ve `start()` dönüş değerleri yok sayıldığı için başarısız yayın "gönderildi" sayılıyordu (sahte başarı).
+   - *Çözüm:* Tek `start()` ile sürekli yayın; hız `setMinInterval/setMaxInterval` ile `adv_ms + gap_ms`'ten hesaplanır. Her iki çağrının dönüşü kontrol edilir ve başarısızsa seri porta yazılır.
+   - *Ölçüm:* Aynı MAC'ten tek taramada 3 → **66 paket** (`14:C1:9F:D5:41:79`, -61 dBm, geçerli `4C 00 07 19` ProximityPair). Paket içeriği zaten doğruydu; kusur zamanlamadaydı.
+
+2. **BLE alt sınırı: `itvl_min` 0x20'nin altına inince yayın sessizce reddediliyor.**
+   - *Kök neden:* `ble_gap_adv_validate()` içinde `itvl_min < 0x20` → `BLE_HS_EINVAL`. İlk sürekli-yayın denemem `interval625 - 1` ile 31 üretti; `NimBLEAdvertising::start()` false döndü ve hiçbir paket çıkmadı. Aynı hata, `adv_ms + gap_ms` çok küçük seçildiğinde de oluşur.
+   - *Çözüm:* Aralık `0x21..0x4000` (20 ms .. 10.24 s) aralığına kenetlendi; `itvl_min = interval-1` artık asla 0x20'nin altına inmiyor.
+   - *Doğrulama:* `[SPAM] adv start failed` satırı kayboldu, `adv=1` sabit kaldı; 10 s'de havada 66 paket.
+
+3. **Ekran kendi çizim döngüsünü kullanıyor, CLI menüyü göremiyordu.**
+   - *Kök neden:* BLE Spam ekranı global `options` vektörüne yazmadığı için `optionsJSON` spam açıkken **bir önceki menünün** etiketlerini döndürüyordu; seri porta da hiçbir durum satırı basılmıyordu. Bu yüzden "çalışmıyor" ile "çalışıyor ama görünmüyor" ayırt edilemiyordu.
+   - *Çözüm:* Çalışma ekranına 500 ms'de bir `[SPAM] sent=N active=<isAdvertising> heap=.. dma=..` satırı eklendi; `evo_ble_spam <tür> <indeks> <saniye>` başlıksız test komutu eklendi (ekran olmadan ölçüm).
+
+**Ayrıca doğrulananlar (kusur değil):** Samsung Galaxy Buds/Watch (0x0075), Android FastPair (0xFE2C service data), BLE Beacon (isimli yayın) ve Swift Pair paketleri de havada doğrulandı; Samsung'un 4. menü girdisi ("Add New Custom Name") klavye istediği için başlıksız modda indeks 0-3 kullanılmalıdır.
+
 ---
 
 ## 4. Doğrulanmış v0.2 Derleme Metrikleri ve SHA-256 Özetleri

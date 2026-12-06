@@ -10,6 +10,9 @@
 #ifdef BRUCE_EVOLUTION
 #include "modules/custom/evo_diag.h"
 #include "modules/ble/ble_death.h"
+#if !defined(LITE_VERSION)
+#include "modules/ble/ble_spam.h"
+#endif
 #include "modules/NRF24/nrf_common.h"
 #endif
 #include <globals.h>
@@ -477,6 +480,19 @@ uint32_t evoBleScanCallback(cmd *c) {
     return true;
 }
 
+uint32_t evoBleSpamCallback(cmd *c) {
+    Command cmd(c);
+    String attack = cmd.getArgument("attack").getValue();
+    attack.trim();
+    attack.toLowerCase();
+    int index = cmd.getArgument("index").getValue().toInt();
+    int seconds = cmd.getArgument("seconds").getValue().toInt();
+    if (seconds <= 0) seconds = 10;
+    if (seconds > 120) seconds = 120;
+    bleSpamRunHeadless(attack, index, (uint32_t)seconds);
+    return true;
+}
+
 uint32_t evoBleDeathCallback(cmd *c) {
     Command cmd(c);
 #if defined(LITE_VERSION)
@@ -521,6 +537,12 @@ void createUtilCommands(SimpleCLI *cli) {
     Command evoBleDeath = cli->addCommand("evo_ble_death", evoBleDeathCallback);
     evoBleDeath.addPosArg("mode", "drop");
     evoBleDeath.addPosArg("seconds", "10");
+#if !defined(LITE_VERSION)
+    Command evoBleSpam = cli->addCommand("evo_ble_spam", evoBleSpamCallback);
+    evoBleSpam.addPosArg("attack", "random");
+    evoBleSpam.addPosArg("index", "0");
+    evoBleSpam.addPosArg("seconds", "10");
+#endif
 #endif
     cli->addCommand("info,!,device_info", infoCallback);
     cli->addCommand("help,?,halp", helpCallback);
