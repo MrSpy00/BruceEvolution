@@ -650,6 +650,7 @@ struct BleSpamRunState {
     uint32_t window_start_ms = 0;
     uint32_t window_packets = 0;
     float pkt_s = 0.0f;
+    uint32_t active_interval_ms = 0;
     bool mac_initialized = false;
     BleSpamTxPower applied_power = BLE_SPAM_TX_MAX;
     BleSpamAttackType cached_type = BLE_SPAM_ATTACK_ANDROID_ALERT;
@@ -1653,6 +1654,18 @@ bleSpamSendTick(BleSpamRunState &state, const BleSpamConfig &config, const BleSp
     uint32_t now = millis();
     static BLEAdvertisementData emptyScanResponse = BLEAdvertisementData();
 
+    // Already advertising: the radio repeats the payload on its own every
+    // interval, so account for the packets that went out since the last tick.
+    // Without this the on-screen counter would sit at 1 forever.
+    if (state.adv_active && now >= state.next_send_ms) {
+        uint32_t intervalMs = state.active_interval_ms ? state.active_interval_ms : 1;
+        uint32_t repeats = (now - state.next_send_ms) / intervalMs + 1;
+        state.sent_count += repeats;
+        state.window_packets += repeats;
+        state.packet_counter += repeats;
+        state.next_send_ms += repeats * intervalMs;
+    }
+
     if (state.adv_active && now >= state.adv_stop_ms) {
         if (pAdvertising) pAdvertising->stop();
         state.adv_active = false;
@@ -1712,6 +1725,7 @@ bleSpamSendTick(BleSpamRunState &state, const BleSpamConfig &config, const BleSp
         }
 
         state.adv_active = true;
+        state.active_interval_ms = intervalMs;
         state.adv_stop_ms = UINT32_MAX; // stays on until the run screen stops it
         state.next_send_ms = now + intervalMs;
         state.packet_counter++;

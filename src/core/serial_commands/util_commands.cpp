@@ -481,6 +481,10 @@ uint32_t evoBleScanCallback(cmd *c) {
 }
 
 uint32_t evoBleSpamCallback(cmd *c) {
+#if defined(LITE_VERSION)
+    serialDevice->println("evo_ble_spam: not available in lite build");
+    return false;
+#else
     Command cmd(c);
     String attack = cmd.getArgument("attack").getValue();
     attack.trim();
@@ -491,6 +495,7 @@ uint32_t evoBleSpamCallback(cmd *c) {
     if (seconds > 120) seconds = 120;
     bleSpamRunHeadless(attack, index, (uint32_t)seconds);
     return true;
+#endif
 }
 
 uint32_t evoBleDeathCallback(cmd *c) {
