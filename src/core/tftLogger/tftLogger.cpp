@@ -177,7 +177,9 @@ void tft_logger::getBinLog(uint8_t *outBuffer, size_t &outSize) {
             if (!images) continue;
             uint8_t imageSlot = entry[12]; // AA SS FN XX XX YY YY Ce Ce Ms Ms FS SLOT
                                            // 0  1  2  3  4  5  6  7  8  9  10 11 12
+            if (imageSlot >= MAX_LOG_IMAGES) continue; // slot came off the wire/log
             const char *imgPath = images[imageSlot];
+            if (!imgPath) continue;
             size_t baseLen = 12; // AA SS FN XX XX YY YY Ce Ce Ms Ms FS + PATH
             size_t imgLen = strlen(imgPath);
             if (outSize + baseLen + imgLen > MAX_LOG_SIZE * MAX_LOG_ENTRIES) continue;

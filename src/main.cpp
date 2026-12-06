@@ -576,6 +576,16 @@ void setup() {
             NULL               // Task handle (not used)
         );
     }
+#ifdef BRUCE_EVOLUTION
+    // This board has no RTC. Without a boot-time time source the status bar sits
+    // on "--:--" until the clock is set by hand. When automatic time is on and a
+    // network is already saved, connect once in the background: wifiConnectTask
+    // starts updateTimezoneTask (NTP) itself once it is associated.
+    else if (bruceConfig.automaticTimeUpdateViaNTP && !bruceConfig.wifi.empty()) {
+        log_i("Startup WiFi for NTP (saved network present)");
+        xTaskCreate(wifiConnectTask, "wifiConnectTask", 4096, NULL, 2, NULL);
+    }
+#endif
 #endif
     //  start a task to handle serial commands while the webui is running
 #ifdef BRUCE_EVOLUTION

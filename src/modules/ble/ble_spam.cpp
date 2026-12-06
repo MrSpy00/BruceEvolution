@@ -623,9 +623,17 @@ struct BleSpamAttackOption {
     const char *label;
 };
 
+// One advertising event per address. The 20 ms BLE floor is the real minimum;
+// 40 ms leaves room for the stop/start pair that performs the address change.
+#define BLE_SPAM_DEFAULT_ADV_MS 40
+#define BLE_SPAM_DEFAULT_GAP_MS 20
+
 struct BleSpamConfig {
-    uint32_t adv_ms = 5;
-    uint32_t gap_ms = 5;
+    // adv_ms is how long one address stays on air. It must leave room for at
+    // least one advertising event (20 ms BLE floor) or nothing is transmitted,
+    // which is what the old 5 ms default did. gap_ms then separates addresses.
+    uint32_t adv_ms = BLE_SPAM_DEFAULT_ADV_MS;
+    uint32_t gap_ms = BLE_SPAM_DEFAULT_GAP_MS;
     BleSpamTxPower tx_power = BLE_SPAM_TX_MAX;
     BleSpamMacRandMode mac_rand_mode = BLE_SPAM_MAC_EVERY_PACKET;
 };
@@ -650,7 +658,6 @@ struct BleSpamRunState {
     uint32_t window_start_ms = 0;
     uint32_t window_packets = 0;
     float pkt_s = 0.0f;
-    uint32_t active_interval_ms = 0;
     bool mac_initialized = false;
     BleSpamTxPower applied_power = BLE_SPAM_TX_MAX;
     BleSpamAttackType cached_type = BLE_SPAM_ATTACK_ANDROID_ALERT;
@@ -840,16 +847,19 @@ static BleSpamConfig bleSpamLoadConfig() {
     Preferences prefs;
     if (prefs.begin("ble_spam", false)) {
         uint8_t tx_init = prefs.getUChar("tx_init", 0);
-        if (tx_init == 0) {
-            config.adv_ms = 5;
-            config.gap_ms = 5;
+        // v0.4: the defaults changed (adv_ms below the 20 ms BLE floor meant no
+        // packet ever left the antenna) and the old "continuous" build stored
+        // those values in NVS, so bump the init key once to re-seed them.
+        if (tx_init < 2) {
+            config.adv_ms = BLE_SPAM_DEFAULT_ADV_MS;
+            config.gap_ms = BLE_SPAM_DEFAULT_GAP_MS;
             config.mac_rand_mode = BLE_SPAM_MAC_EVERY_PACKET;
             config.tx_power = BLE_SPAM_TX_MAX;
             prefs.putUInt("adv_ms", config.adv_ms);
             prefs.putUInt("gap_ms", config.gap_ms);
             prefs.putUChar("mac_rand", static_cast<uint8_t>(config.mac_rand_mode));
             prefs.putUChar("tx_power", static_cast<uint8_t>(config.tx_power));
-            prefs.putUChar("tx_init", 1);
+            prefs.putUChar("tx_init", 2);
         } else {
             config.adv_ms = bleSpamClampMs(prefs.getUInt("adv_ms", config.adv_ms));
             config.gap_ms = bleSpamClampMs(prefs.getUInt("gap_ms", config.gap_ms));
@@ -1652,19 +1662,6 @@ bleSpamRestartAdvertiserForMac(BleSpamRunState &state, const BleSpamConfig &conf
 static void
 bleSpamSendTick(BleSpamRunState &state, const BleSpamConfig &config, const BleSpamSelection &selection) {
     uint32_t now = millis();
-    static BLEAdvertisementData emptyScanResponse = BLEAdvertisementData();
-
-    // Already advertising: the radio repeats the payload on its own every
-    // interval, so account for the packets that went out since the last tick.
-    // Without this the on-screen counter would sit at 1 forever.
-    if (state.adv_active && now >= state.next_send_ms) {
-        uint32_t intervalMs = state.active_interval_ms ? state.active_interval_ms : 1;
-        uint32_t repeats = (now - state.next_send_ms) / intervalMs + 1;
-        state.sent_count += repeats;
-        state.window_packets += repeats;
-        state.packet_counter += repeats;
-        state.next_send_ms += repeats * intervalMs;
-    }
 
     if (state.adv_active && now >= state.adv_stop_ms) {
         if (pAdvertising) pAdvertising->stop();
@@ -1702,15 +1699,11 @@ bleSpamSendTick(BleSpamRunState &state, const BleSpamConfig &config, const BleSp
             return;
         }
 
-        // Continuous advertising: legacy adv re-sends the payload every interval
-        // on its own. Stopping after adv_ms and waiting gap_ms only paid a
-        // stop/start round trip per packet, which starved the airtime. The
-        // interval below is the real rate control; adv_ms + gap_ms still sets it.
-        //
-        // BLE bottom limit is 0x20 (32 x 0.625 ms = 20 ms): ble_gap_adv_validate
-        // rejects itvl_min < 0x20 with BLE_HS_EINVAL, which is exactly what made
-        // "Apple Pairing" appear to spam while nothing left the antenna.
-        uint32_t intervalMs = config.adv_ms + config.gap_ms;
+        // The interval only has to put at least one packet on air inside the
+        // adv_ms window; the address rotation is what makes each packet look
+        // like a new device. BLE rejects itvl_min < 0x20 with BLE_HS_EINVAL, so
+        // clamp to 20 ms..10.24 s.
+        uint32_t intervalMs = config.adv_ms;
         if (intervalMs < 1) intervalMs = 1;
         uint32_t interval625 = (intervalMs * 1000UL) / 625UL;
         if (interval625 < 0x21) interval625 = 0x21;
@@ -1724,10 +1717,13 @@ bleSpamSendTick(BleSpamRunState &state, const BleSpamConfig &config, const BleSp
             return;
         }
 
+        // One packet per MAC, the way the Flipper Zero app does it: after the
+        // payload has been on air for adv_ms, stop and let the next tick pick a
+        // fresh address. Advertising continuously from one address is exactly
+        // what iOS/Android start ignoring (~1 s), so the popup never appeared.
         state.adv_active = true;
-        state.active_interval_ms = intervalMs;
-        state.adv_stop_ms = UINT32_MAX; // stays on until the run screen stops it
-        state.next_send_ms = now + intervalMs;
+        state.adv_stop_ms = now + config.adv_ms;
+        state.next_send_ms = now + config.adv_ms + config.gap_ms;
         state.packet_counter++;
         state.sent_count++;
         state.window_packets++;

@@ -340,17 +340,27 @@ uint32_t displayCallback(cmd *c) {
         if (tft.getLogging()) serialDevice->println("Display: Logging tft is ACTIVATED");
         else serialDevice->println("Display: Logging tft is DEACTIVATED");
     } else if (opt == "dump") {
-        uint8_t binData[MAX_LOG_ENTRIES * MAX_LOG_SIZE];
+        // This used to be `uint8_t binData[MAX_LOG_ENTRIES * MAX_LOG_SIZE]` on the
+        // stack. On this board that is 64*128 = 8 KiB, which overflowed the
+        // serialcmds task stack and panicked with a cache error (EXCVADDR 0) as
+        // soon as `display dump` ran. The log lives in PSRAM; copy it there too.
+        const size_t dumpCap = (size_t)MAX_LOG_ENTRIES * MAX_LOG_SIZE + 32;
+        uint8_t *binData = (uint8_t *)malloc(dumpCap);
+        if (!binData) {
+            serialDevice->println("Display: not enough memory for dump");
+            return false;
+        }
         size_t binSize = 0;
         tft.getBinLog(binData, binSize);
+        if (binSize > dumpCap) binSize = dumpCap; // never read past the allocation
 
         serialDevice->println("Binary Dump:");
         for (size_t i = 0; i < binSize; i++) {
             if (i % 16 == 0) serialDevice->println();
-            // if (i % 16 == 0) serialDevice->printf("\n%04X: ", i);
             serialDevice->printf("%02X ", binData[i]);
         }
         serialDevice->println("\n[End of Dump]");
+        free(binData);
     } else if (opt == "info") {
         serialDevice->println(
             TFT_WIDTH + String("x") + TFT_HEIGHT + String("x") + bruceConfigPins.rotation

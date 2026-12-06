@@ -1331,8 +1331,12 @@ void drawStatusBar() {
 #endif
         tft.print(timeStr);
     } else {
+        // No clock yet (board has no RTC and nothing has set the time). Print the
+        // time field as a placeholder rather than the version string: the version
+        // belongs in Config/About, and the clock belongs in the top-left corner.
         setTftDisplay(BORDER_PAD_X, BORDER_PAD_X, bruceConfig.priColor, FP, bruceConfig.bgColor);
-        tft.print("BRUCE " + String(BRUCE_VERSION));
+        tft.fillRect(BORDER_PAD_X, BORDER_PAD_X, LW * FP * 10, LH * FP, bruceConfig.bgColor);
+        tft.print("--:--");
     }
 
     int iconCount = 0;
