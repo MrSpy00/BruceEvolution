@@ -60,6 +60,9 @@ credentials.*
 # ---- Logs, temp files and backups -----------------------------------------
 run.json
 *.log
+tools/__pycache__/
+__pycache__/
+*.pyc
 docker-logs/
 tmp/
 tmp

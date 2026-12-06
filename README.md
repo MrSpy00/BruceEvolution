@@ -36,9 +36,10 @@
 | [docs/NRF24-WIRING.md](docs/NRF24-WIRING.md) | **nRF24L01+PA+LNA adım adım bağlantı rehberi:** Hat2 pin numaraları, kapasitör lehimleme, şema, doğrulama ve sık yapılan hatalar |
 | [docs/CONTROLS-AND-MENUS.md](docs/CONTROLS-AND-MENUS.md) | 2 tuşlu (`SEL=G11`, `DW=G12`) kontrol rehberi, tüm menüler, ayar tuzakları ve Serial CLI komutları |
 | [docs/BUILD-FLASH-RECOVERY.md](docs/BUILD-FLASH-RECOVERY.md) | PlatformIO derleme adımları, `esptool` 8 MB yedekleme/silme/flashlama, LittleFS kurtarma ve Web Flasher |
-| [docs/BUGS-AND-OPTIMIZATIONS.md](docs/BUGS-AND-OPTIMIZATIONS.md) | `v0.1` kök nedenli hata düzeltmeleri, P0/P1/P2 kararlılık yamaları, bellek kazanımları ve SHA-256 tablosu |
-| [docs/COMPARISON.md](docs/COMPARISON.md) | BruceEvolution v0.1 vs resmi Bruce 1.17 vs Apead 1.16.1: boyut, RAM, boot, menü gecikmesi, kararlılık ve özellik karşılaştırması (TR/EN) |
+| [docs/BUGS-AND-OPTIMIZATIONS.md](docs/BUGS-AND-OPTIMIZATIONS.md) | `v0.1`–`v0.3` kök nedenli hata düzeltmeleri, P0/P1/P2 kararlılık yamaları, BLE spam ölçümü, bellek kazanımları ve SHA-256 tablosu |
+| [docs/COMPARISON.md](docs/COMPARISON.md) | BruceEvolution vs resmi Bruce 1.17 vs Apead 1.16.1: boyut, RAM, boot, menü gecikmesi, kararlılık ve özellik karşılaştırması (TR/EN) |
 | [docs/LAUNCHER-CATALOG.md](docs/LAUNCHER-CATALOG.md) | M5Launcher kataloğuna (`catalog.html`) ekleme: LauncherHub kaydı, `merged` format, cover görseli, kime ulaşılır, sürüm güncelleme |
+| [tools/README.md](tools/README.md) | Cihazı seri porttan süren test araçları: CLI köprüsü, menü sürücüsü, BLE alıcı/doğrulama, menü taraması, flash yedeği |
 | [NOTICE.md](NOTICE.md) | Upstream Bruce atfı, AGPL yükümlülükleri ve 1.17'ye göre yapılan değişikliklerin özeti |
 
 ---
@@ -64,6 +65,9 @@ Stok `[env:m5stack-sticks3]` ortamı karşılaştırma referansı olarak tamamen
   - **Canlı sayaç:** Saniye tabanlı geri sayım donmuş görünüyordu; artık 100 ms'de bir `Scanning 7.3s left — N found` biçiminde ondalıklı güncellenir.
   - **Sahte başarılar kaldırıldı:** Yalnızca yorum/DELAY içeren DuckyScript "executed" demiyor (`No key commands in script`); DoS connection flood hedefin tek bağlantı kabul etmesini başarı saymıyor (kabul/red sayıları raporlanır); ad spam uydurma paket sayısı yerine ad cycle sayar.
   - **Saat / UTC dürüstlüğü:** RTC'siz kartta açılışta yazılan sabit tarih ve `clock_set = true` kaldırıldı — durum çubuğu ve CLI artık uydurma saat göstermez (`clock`/`date` → `Clock not set`). "Set Time Manually" gün/ayı 20 Haziran'a sabitliyordu, artık bugünü korur. DST anahtarı önce deterministik ±3600 s kaydırır, sonra NTP mutlak zamanı yazar (çift kayma yok). İlk NTP senkronu anında NVS'e yazılır.
+  - **Sol üst köşe tekrar saat:** Saat yokken durum çubuğu `BRUCE 0.3` yazıyordu; o alan artık saat alanı ve saat yokken `--:--` gösterir (sürüm bilgisi Config/About'ta). Ayrıca otomatik NTP açık ve kayıtlı WiFi ağı varsa açılışta bir kez bağlanıp saati NTP'den alır; kayıtlı ağ yoksa denemez (`wifi add "SSID" "şifre"` ile eklenir).
+  - **BLE Spam gerçekten havada:** Paket başına MAC değişimi geri getirildi (Flipper modeli: durdur → adres değiştir → başlat). Önceki "tek adresten sürekli yayın" iOS/Android tarafından ~1 s içinde yok sayıldığı için popup çıkmıyordu. `adv_ms` varsayılanı 5 ms → 40 ms (BLE 20 ms tabanının altındaki değerle hiç paket çıkmıyordu), NVS'teki eski değer tek seferlik yenilendi. Ölçüm: 5 s'de 84 paket, her biri farklı MAC.
+  - **`display dump` paniği:** 8 KiB'lık tampon `serialcmds` görev yığınında olduğu için komut `Guru Meditation Error: Cache error` ile çöküyordu; heap'e taşındı ve boyut sınırlandı.
   - **BLE Death `BLOCK` modu (yeni):** Çalışma süresi boyunca hedefin bağlantısını sürekli geri alır (nRF24 varsa taşıyıcı destekli), rapor "Kept the link down for Ns" der ve **"Stops the moment you let go"** uyarısını ekler. Ana `Bluetooth > BLE Death Attack` girişinde (BLE Suite içinde değil).
   - **nRF24 dürüst teşhis:** `isNRF24Available()` her çağrıda `isChipConnected()` kontrolü yapar (oturum ortasında düşen modül ACTIVE görünmez) ve güç profilini (`nrf24PowerLevel()`) kullanır. `isPVariant()` yalnızca çip yanıt veriyorsa raporlanır (ölü MISO'da iki `0x00` FEATURE okuması eşit çıkıp yanlışlıkla `yes` diyordu). MISO pull-up testi 20 µs → 3 ms.
   - **nRF24 ölçülen durum (COM10):** `misoIn=0 misoPullup=0` (3 ms pull-up ile bile LOW), tüm registerlar `0x00`, `nrf_start=FAIL isChipConnected=no isPVariant=n/a`. Modül **gerçekten algılanmıyor**; bu yazılım değil **kablolama/besleme** sorunudur (3V3, GND, 2×4 pin sırası).
@@ -112,14 +116,14 @@ PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) ile doğrulanmış fin
 
 | Metrik | `m5stack-sticks3-evolution` (`0.3`) | `m5stack-sticks3-evolution-lite` (`0.3`) | Stok `m5stack-sticks3` (referans) |
 | :--- | ---: | ---: | ---: |
-| **PIO RAM (`.data + .bss`)** | `132,412 B` (`%40.4`) | `117,092 B` (`%35.7`) | `133,652 B` (`%40.8`) |
-| **PIO Flash (8 MB)** | `4,699,943 B` (`%56.0`) | `2,805,203 B` (`%33.4`) | `4,772,303 B` (`%56.9`) |
-| **Birleşik `.bin` (`0x0`)** | `4,769,056 B` | `2,871,248 B` | `4,838,384 B` |
+| **PIO RAM (`.data + .bss`)** | `133,156 B` (`%40.6`) | `117,076 B` (`%35.7`) | `133,652 B` (`%40.8`) |
+| **PIO Flash (8 MB)** | `4,704,723 B` (`%56.1`) | `2,805,175 B` (`%33.4`) | `4,772,303 B` (`%56.9`) |
+| **Birleşik `.bin` (`0x0`)** | `4,770,800 B` | `2,871,216 B` | `4,838,384 B` |
 
 | Yayın Dosyası | SHA-256 |
 | :--- | :--- |
-| `BruceEvolution-m5stack-sticks3.bin` | `9D58A9E5B6AF86A2AB8FB13946981756DE5E3A2E6B4B90EE1B77E8F2F873C22E` |
-| `BruceEvolution-m5stack-sticks3-lite.bin` | `4D6C9CF575659AE3C177AABE1C32CADB3D99782449523B2C3E519D675172E3A3` |
+| `BruceEvolution-m5stack-sticks3.bin` | `CCBEF258B82A59747778DAF9F075F7FA6863C8C6349056ED41E3B959745958F0` |
+| `BruceEvolution-m5stack-sticks3-lite.bin` | `96473142BF71318F19CE34A2F158654CEEA6A88049F3E932DBE9ACA292CF16AC` |
 
 > Stok kolon, aynı kaynaktan alınan yerel referans derlemesidir. Resmi sürümle ölçülen karşılaştırma için [docs/COMPARISON.md](docs/COMPARISON.md).
 
@@ -186,6 +190,9 @@ The stock `[env:m5stack-sticks3]` target stays untouched as a fallback baseline.
   - **False successes removed:** a comment/DELAY-only DuckyScript reports `No key commands in script` instead of "executed"; DoS connection flood no longer counts a peer merely accepting a link as success (it reports accepted/refused); advertising spam counts ad cycles, not a fabricated packet count.
   - **Clock honesty:** a board without an RTC seeded a fixed date and set `clock_set = true`, so the status bar and CLI showed a confident, wrong clock. It now stays unset until NVS/NTP provides a real time (`clock`/`date` → `Clock not set`). "Set Time Manually" hardcoded 20 June; it keeps today's date. The DST toggle is deterministic first (±3600 s) and NTP then writes the absolute time, so the flag and the clock can never disagree or double-shift. The first sync persists to NVS immediately.
   - **BLE Death `BLOCK` mode (new):** keeps taking the target's link away for the whole run (carrier-assisted when an nRF24 is present) and reports "Kept the link down for Ns" plus **"Stops the moment you let go"**. Still a top-level `Bluetooth > BLE Death Attack` entry.
+  - **Top-left corner is the clock again:** with no time source the status bar printed `BRUCE 0.3` in the clock slot. That slot is the clock: it now shows `--:--` until a time is known (version lives in Config/About), and when automatic NTP is on plus a saved WiFi network exists it connects once at boot to fill the clock. No saved network, no attempt.
+  - **BLE Spam actually on air:** per-packet MAC rotation is back (Flipper model: stop → change address → start). The previous "one address, continuous" change made iOS/Android ignore the stream after ~1 s, which is why no popup appeared. `adv_ms` default went 5 ms → 40 ms (below the 20 ms BLE floor nothing was transmitted) and the stored NVS value is reseeded once. Measured: 84 packets in 5 s, a different MAC for each.
+  - **`display dump` panic:** an 8 KiB buffer lived on the `serialcmds` task stack, so the command died with `Guru Meditation Error: Cache error`. Moved to the heap and bounded.
   - **Honest nRF24 state:** `isNRF24Available()` re-checks `isChipConnected()` on every call (a module lost mid-session no longer reads ACTIVE) and honours the configured power profile. `isPVariant()` is reported only when the chip actually answers (on a dead MISO bus two `0x00` FEATURE reads compared equal and printed a false `yes`). The MISO pull-up probe settle went from 20 µs to 3 ms.
   - **Measured nRF24 status (COM10):** `misoIn=0 misoPullup=0` even with a 3 ms pull-up, every register `0x00`, `nrf_start=FAIL isChipConnected=no isPVariant=n/a`. The module is **genuinely not detected**; that is a wiring/power fault, not firmware (check 3V3, GND, 2×4 pin order).
 - **v0.2 — BLE correctness and a new attack module:**
@@ -232,9 +239,9 @@ Measured with PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`):
 
 | Metric | `m5stack-sticks3-evolution` (`0.3`) | `m5stack-sticks3-evolution-lite` (`0.3`) | Stock `m5stack-sticks3` (reference) |
 | :--- | ---: | ---: | ---: |
-| **PIO RAM (`.data + .bss`)** | `132,412 B` (`40.4%`) | `117,092 B` (`35.7%`) | `133,652 B` (`40.8%`) |
-| **PIO Flash (8 MB)** | `4,699,943 B` (`56.0%`) | `2,805,203 B` (`33.4%`) | `4,772,303 B` (`56.9%`) |
-| **Merged `.bin` (`0x0`)** | `4,769,056 B` | `2,871,248 B` | `4,838,384 B` |
+| **PIO RAM (`.data + .bss`)** | `133,156 B` (`40.6%`) | `117,076 B` (`35.7%`) | `133,652 B` (`40.8%`) |
+| **PIO Flash (8 MB)** | `4,704,723 B` (`56.1%`) | `2,805,175 B` (`33.4%`) | `4,772,303 B` (`56.9%`) |
+| **Merged `.bin` (`0x0`)** | `4,770,800 B` | `2,871,216 B` | `4,838,384 B` |
 
 > The stock column is a local reference build from the same source. Per-release checksums are published in `SHA256SUMS.txt`; see [docs/COMPARISON.md](docs/COMPARISON.md) for the measured comparison against the official release.
 

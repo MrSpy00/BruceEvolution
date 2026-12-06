@@ -177,7 +177,7 @@ BAD: []
 
 Sweep sonrası coredump bölgesi (`0x7F0000`, 64 KB) tamamen boş — hiçbir panic kaydı yok.
 
-### 3.2 v0.4 — BLE Spam: yayın gerçekten havada mı? (ölçüm ve kök neden)
+### 3.2 v0.3 - BLE Spam: yayın gerçekten havada mı? (ölçüm ve kök neden)
 
 Şikâyet: "BLE Spam hiçbir türlü çalışmadı." Ölçüm, iddiayı iki ayrı kusura böldü.
 
@@ -198,6 +198,23 @@ Sweep sonrası coredump bölgesi (`0x7F0000`, 64 KB) tamamen boş — hiçbir pa
    - *Çözüm:* Çalışma ekranına 500 ms'de bir `[SPAM] sent=N active=<isAdvertising> heap=.. dma=..` satırı eklendi; `evo_ble_spam <tür> <indeks> <saniye>` başlıksız test komutu eklendi (ekran olmadan ölçüm).
 
 **Ayrıca doğrulananlar (kusur değil):** Samsung Galaxy Buds/Watch (0x0075), Android FastPair (0xFE2C service data), BLE Beacon (isimli yayın) ve Swift Pair paketleri de havada doğrulandı; Samsung'un 4. menü girdisi ("Add New Custom Name") klavye istediği için başlıksız modda indeks 0-3 kullanılmalıdır.
+
+### 3.3 Durum çubuğu saati ve `display dump` paniği (v0.3)
+
+1. **Sol üstte sürüm yazısı, saat yerinde duruyordu.**
+   - *Kök neden:* `drawStatusBar()`, `clock_set` false iken saat alanına `"BRUCE " + BRUCE_VERSION` basıyordu. Bu kartta RTC yok; saat ancak NTP veya manüel ayarla `clock_set` olur, dolayısıyla alan neredeyse her zaman sürüm yazısı gösteriyordu.
+   - *Çözüm:* Saat yokken de saat alanı korunur, `--:--` basılır. Sürüm bilgisi Config/About'ta kalır.
+   - *Doğrulama:* Cihazın binary TFT logu çözüldü; ekranda `--:--` okundu, `BRUCE 0` yok.
+
+2. **Saat hiç gelmiyordu (kayıtlı ağda bile).**
+   - *Kök neden:* `wifiAtStartup` varsayılanı `0`; açılışta ağa bağlanılmadıkça `updateTimezoneTask` (NTP) hiç çalışmıyor, saat de hiç set edilmiyordu.
+   - *Çözüm:* `BRUCE_EVOLUTION` altında, otomatik NTP açık **ve** kayıtlı ağ varsa açılışta bir kez `wifiConnectTask` başlatılır; NTP'yi o görev kendi içinde başlatır. Kayıtlı ağ yoksa hiç deneme yapılmaz (uydurma saat basılmaz).
+   - *Kullanım:* `wifi add "SSID" "şifre"` sonrası yeniden başlat.
+
+3. **`display dump` panic (Cache error).**
+   - *Kök neden:* `uint8_t binData[MAX_LOG_ENTRIES * MAX_LOG_SIZE]` bu kartta `64 × 128 = 8 KiB` ve `serialcmds` görevinin **yığınında**; komut çalışınca yığın taşıp `Guru Meditation Error: Core 0 panic'ed (Cache error), Dbus write to cache rejected` ile çöküyordu.
+   - *Çözüm:* Tampon heap'e taşındı (`malloc`/`free`), kopya boyutu `dumpCap` ile sınırlandı; `getBinLog()` ayrıca `imageSlot < MAX_LOG_IMAGES` ve null yol kontrolü yapar.
+   - *Doğrulama:* `display dump` → `[End of Dump]`, panic yok, komut sonrası `info` canlı, coredump bölgesi temiz.
 
 ---
 
@@ -442,8 +459,8 @@ Bu bölüm, BLE ekranlarında cihazların yalnızca MAC göstermesi, rastgele ad
 - **aegisFlasher entegrasyonu (`everythinghub`):**
   - Ardisik flashlamada `after("hard_reset")` sonrasi `requiresResync()` ile otomatik bootloader senkronizasyonu, `ESP32-S3/C3/C6/S2` eFuse register haritasi (`0x6000702C..0x60007054`), satir-tamponlu Seri Konsol, M5StickS3/Hat2-Bus pinout rehberi ve `/api/flasher/github?repo=MrSpy00/BruceEvolution&action=releases` canli sürüm senkronizasyonu eklendi.
 - **Dogrulanmis final derleme metrikleri:**
-  - `m5stack-sticks3-evolution`: RAM `132,412 B` (`40.4%`), Flash `4,699,943 B` (`56.0%`), merged `.bin` `4,766,016 B` (`SHA-256: 43AFC1E7E9334EEAEB00687979869E51995FD03C9B6DB099A023019B491CBDE6`)
-  - `m5stack-sticks3-evolution-lite`: RAM `116,316 B` (`35.5%`), Flash `2,804,115 B` (`33.4%`), merged `.bin` `2,870,160 B` (`SHA-256: 9D828B3A98A59883493E7BA9E527944949B5B525D77D987A8F9D9C1D089929AD`)
+  - `m5stack-sticks3-evolution`: RAM `133,156 B` (`40.6%`), Flash `4,704,723 B` (`56.1%`), merged `.bin` `4,770,800 B` (`SHA-256: CCBEF258B82A59747778DAF9F075F7FA6863C8C6349056ED41E3B959745958F0`)
+  - `m5stack-sticks3-evolution-lite`: RAM `117,076 B` (`35.7%`), Flash `2,805,175 B` (`33.4%`), merged `.bin` `2,871,216 B` (`SHA-256: 96473142BF71318F19CE34A2F158654CEEA6A88049F3E932DBE9ACA292CF16AC`)
   - Stok `m5stack-sticks3` (referans): RAM `133,652 B` (`40.8%`), Flash `4,772,303 B` (`56.9%`), merged `.bin` `4,838,384 B` (temiz derlendi)
 
 ### 5.14 Sahte basari, isim cozumleme, canli sayac, saat ve BLE Death duzeltmeleri (v0.3)
