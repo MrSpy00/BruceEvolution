@@ -6,23 +6,23 @@
 #include <WString.h>
 #include <vector>
 
-// BLE Death Attack: a coordinated set of techniques that disrupt BLE links
-// around the device. Every mode is a real, measurable action:
+// BLE Death Attack: techniques that disrupt BLE links around the device.
 //
-//   SWEEP        2.4 GHz carrier sweep over the three advertising channels.
-//                Blocks new discoveries and connection setup nearby.
-//   LINK_DROP    Connect to a chosen device, then kill the link while keeping
-//                the peer from re-accepting quickly (a real "drop").
-//   FLOOD        Repeated connection requests toward a target so its link layer
-//                is busy and its radio spends time answering instead of serving.
+//   SWEEP        nRF24 carrier on the three advertising channels
+//                (2402/2426/2480 MHz). Requires an nRF24 module.
+//   LINK_DROP    Connect to a chosen device and HOLD its connection slot for the
+//                run, so its real host cannot reach it. This is connection
+//                hogging, not killing a link owned by a third device: standard
+//                BLE cannot tear down a connection it did not open.
+//   FLOOD        Repeated connection requests toward a target, which keeps its
+//                link layer busy answering instead of serving its host.
 //   MASS         LINK_DROP + FLOOD against every device from a fresh scan.
-//   BLOCK        Sustained campaign for the whole run: grab the link, drop it,
-//                and immediately try again so the peer never settles into a
-//                usable session with anyone nearby.
+//   BLOCK        Sustained LINK_DROP campaign for the whole run.
 //
-// Honesty rules: nothing here claims "device crashed". A drop is reported when
-// the peer stops responding to a connect attempt, and a sweep is reported with
-// the measured packet error rate, not a slogan.
+// Honesty rules: nothing here claims "device crashed". A run is reported green
+// only when a peer actually accepted a connection (or, for SWEEP, when the
+// carrier was verifiably on air). Without an nRF24 module, LW/MASS/FLOOD are a
+// BLE churn loop and the result screen says so.
 
 enum BleDeathMode {
     BLE_DEATH_SWEEP = 0,

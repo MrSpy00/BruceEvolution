@@ -17,7 +17,12 @@ static int targetChannel = 0;
 static bool isHopping = false;
 static unsigned long jamStartTime = 0;
 
-static byte bleAdvertisingChannels[] = {37, 38, 39};
+// BLE advertising channels 37/38/39 sit at 2402/2426/2480 MHz. The nRF24 tunes
+// to 2400 + channel MHz, so the numbers here must be RF24 channel indices, not
+// BLE channel indices. Using {37,38,39} put the carrier on 2437-2439 MHz — the
+// middle of the data band — and left every advertising channel untouched, which
+// is why "Sweep" reported bursts while the target never noticed anything.
+static byte bleAdvertisingChannels[] = {2, 26, 80};
 static byte bleDataChannels[] = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16, 17, 18,
                                  19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36};
 

@@ -518,7 +518,10 @@ void ibeacon(const char *DeviceName, const char *BEACON_UUID, int ManufacturerId
     bleSpamSetMac(macAddr);
 
     vTaskDelay(5 / portTICK_PERIOD_MS);
-    esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, MAX_TX_POWER);
+    // See bleSpamApplyTxPower(): the legacy ADV setter is a no-op on ESP32-S3.
+    if (esp_ble_tx_power_set_enhanced(ESP_BLE_ENHANCED_PWR_TYPE_ADV, 0, MAX_TX_POWER) != ESP_OK) {
+        esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, MAX_TX_POWER);
+    }
 
     NimBLEBeacon myBeacon;
     myBeacon.setManufacturerId(0x4c00);
@@ -531,6 +534,13 @@ void ibeacon(const char *DeviceName, const char *BEACON_UUID, int ManufacturerId
     BLEAdvertisementData advertisementData = BLEAdvertisementData();
     advertisementData.setFlags(0x1A);
     advertisementData.setManufacturerData(myBeacon.getData());
+    // An iBeacon is a pure broadcaster: nothing may ever connect to it. NimBLE
+    // would otherwise advertise ADV_IND and a phone that connects stops the
+    // beacon entirely. Discoverable must also be off: conn_mode=NON with
+    // disc_mode=GEN is mapped by NimBLE to ADV_SCAN_IND, which is still a
+    // scannable PDU and still expects the Flags element this payload cannot fit.
+    pAdvertising->setConnectableMode(BLE_GAP_CONN_MODE_NON);
+    pAdvertising->setDiscoverableMode(BLE_GAP_DISC_MODE_NON);
     pAdvertising->setAdvertisementData(advertisementData);
 
     drawMainBorderWithTitle("iBeacon");
@@ -558,6 +568,14 @@ void ibeacon(const char *DeviceName, const char *BEACON_UUID, int ManufacturerId
 
     pAdvertising->stop();
     vTaskDelay(5 / portTICK_PERIOD_MS);
+
+#ifdef CONFIG_BT_NIMBLE_ENABLED
+    // Same rule as bleSpamDeinitAdvertiser(): m_ownAddrType is a NimBLE static
+    // that deinit() never resets, so leaving it on RANDOM made every later BLE
+    // session in this boot come up on a random address. Must run before deinit,
+    // while the host mutex still exists.
+    NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_PUBLIC);
+#endif
 
     // Deinit the BLE stack - self-contained module. Give the nimble_host task
     // a moment to drain before returning, otherwise the caller's next command
@@ -1263,7 +1281,16 @@ static esp_power_level_t bleSpamTxPowerToLevel(BleSpamTxPower level) {
 }
 
 static void bleSpamApplyTxPower(BleSpamTxPower level) {
-    esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, bleSpamTxPowerToLevel(level));
+    esp_power_level_t lvl = bleSpamTxPowerToLevel(level);
+    // ESP32-S3 reports 0xFF back from the legacy esp_ble_tx_power_set(ADV) call
+    // (the "enhanced tx power" rework broke the getter and, on this target, the
+    // setter silently does nothing). Measured: tx_level=-1 and an over-the-air
+    // RSSI of -63 dBm next to the laptop, i.e. the requested +21 dBm never
+    // reached the PHY. The enhanced API takes the advertising handle and is the
+    // one IDF recommends for this; fall back to the legacy call only if it fails.
+    if (esp_ble_tx_power_set_enhanced(ESP_BLE_ENHANCED_PWR_TYPE_ADV, 0, lvl) != ESP_OK) {
+        esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, lvl);
+    }
 }
 
 // Applies a random *static* address as the advertiser's own address.
@@ -1639,12 +1666,33 @@ static bool bleSpamInitAdvertiser(
 
     pAdvertising = BLEDevice::getAdvertising();
     if (pAdvertising) {
+        // NimBLE defaults to ADV_IND (connectable undirected) whenever the
+        // peripheral role is compiled in, which it is here. A connectable
+        // advertiser is wrong for spam in two ways: the Bluetooth spec makes the
+        // Flags AD element mandatory in ADV_IND, and the Apple/Android payloads
+        // already fill all 31 legacy bytes so there is no room for it — scanners
+        // drop the packet as malformed. And if any phone does connect, the
+        // controller stops advertising and the whole run goes silent.
+        // CONNECT_MODE_NON alone is not enough: NimBLE maps (conn=NON,
+        // disc=GEN) to ADV_SCAN_IND, which is still scannable and still needs
+        // Flags. Both must be NON to get a bare ADV_NONCONN_IND broadcast.
+        pAdvertising->setConnectableMode(BLE_GAP_CONN_MODE_NON);
+        pAdvertising->setDiscoverableMode(BLE_GAP_DISC_MODE_NON);
         pAdvertising->setMinInterval(32);
         pAdvertising->setMaxInterval(48);
     }
 
     bleSpamApplyTxPower(config.tx_power);
     state.applied_power = config.tx_power;
+    // Report what the controller actually latched, not what we asked for. On the
+    // S3 the legacy ADV getter returns 0xFF, so this read must use the enhanced
+    // API or it always lies about the applied power.
+    {
+        int readback = (int)esp_ble_tx_power_get_enhanced(ESP_BLE_ENHANCED_PWR_TYPE_ADV, 0);
+        Serial.printf(
+            "[SPAM] tx applied req=%d readback=%d\n", (int)bleSpamTxPowerToLevel(config.tx_power), readback
+        );
+    }
     if (resetStats) {
         state.packet_counter = 0;
         state.sent_count = 0;
@@ -2437,7 +2485,9 @@ void bleSpamRunHeadless(const String &attack, int deviceIndex, uint32_t seconds,
         config.gap_ms = 0;
     }
     // Print what is actually in effect so a slow run cannot be blamed on the
-    // firmware when NVS still holds an old dwell value.
+    // firmware when NVS still holds an old dwell value. The real TX readback is
+    // printed after bleSpamApplyTxPower(); the legacy getter returns 0xFF on the
+    // S3 and would just report a meaningless -1 here.
     Serial.printf(
         "[SPAM] cfg adv_ms=%u gap_ms=%u tx=%d mac=%d\n",
         (unsigned)config.adv_ms,

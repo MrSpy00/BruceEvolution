@@ -90,11 +90,14 @@ static AdvertisedDeviceCallbacks g_scanCallbacks;
 static bool is_ble_inited = false;
 
 void stopBLEStack() {
-    if (pBLEScan) {
+    // pBLEScan is a raw pointer into the NimBLE host. deinitBLE() frees it, so
+    // dereferencing it after any BLE Suite attack is a use-after-free; the guard
+    // must check the live host state, not just the pointer.
+    if (pBLEScan && (BLEDevice::isInitialized() || is_ble_inited)) {
         pBLEScan->stop();
         pBLEScan->clearResults();
-        pBLEScan = nullptr;
     }
+    pBLEScan = nullptr;
 
     if (is_ble_inited || BLEDevice::isInitialized()) {
 #if !defined(LITE_VERSION)
@@ -412,7 +415,13 @@ void disPlayBLESend() {
         }
     }
 
-    pServer->getAdvertising()->start();
+    if (!pServer->getAdvertising()->start()) {
+        // A refused start leaves the screen animating a beacon that is not on
+        // air, and BLEConnected=true then makes every later module believe the
+        // stack is healthy.
+        displayError("BLE Send: advertising failed");
+        return;
+    }
 
     uint64_t chipid = ESP.getEfuseMac();
     String blename = "Bruce-" + String((uint8_t)(chipid >> 32), HEX);
