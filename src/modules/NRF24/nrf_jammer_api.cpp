@@ -98,6 +98,11 @@ bool startBLEJammer(BLEJamMode mode, int param) {
             currentChannelIndex = 0;
             break;
         case BLE_JAM_CONNECT_ATTACK:
+            // This mode never programmed a carrier, yet the function went on to
+            // set bleJammingActive = true, so any caller would have believed the
+            // band was jammed while the PA was idle. Park it on an advertising
+            // channel instead of lying about it.
+            NRFradio.startConstCarrier(currentPowerLevel, bleAdvertisingChannels[0]);
             isHopping = false;
             jamStartTime = millis();
             break;
