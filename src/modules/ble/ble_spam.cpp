@@ -1796,8 +1796,12 @@ bleSpamSendTick(BleSpamRunState &state, const BleSpamConfig &config, const BleSp
 
 static void bleSpamUpdateStats(BleSpamRunState &state) {
     uint32_t now = millis();
-    if (now - state.window_start_ms >= BLE_SPAM_STATS_UPDATE_MS) {
-        state.pkt_s = state.window_packets / 0.5f;
+    uint32_t elapsed = now - state.window_start_ms;
+    if (elapsed >= BLE_SPAM_STATS_UPDATE_MS) {
+        // Divide by the elapsed time, not the nominal 500 ms window: the run
+        // screen draws between ticks, so a window can easily take longer and a
+        // fixed divisor reported a lower pkt/s than the device was achieving.
+        state.pkt_s = (float)state.window_packets * 1000.0f / (float)elapsed;
         state.window_packets = 0;
         state.window_start_ms = now;
     }
@@ -1839,7 +1843,10 @@ static void bleSpamRenderConfigRows(
 static bool
 bleSpamConfigScreen(const BleSpamSelection &selection, BleSpamConfig &config, bool &configChanged) {
     BleSpamEditState editState;
-    int cursor = 0;
+    // Land on [ Start ] instead of the first settings row. The old cursor started
+    // on "Adv ms" and START sat on row 4, so reaching the attack took four NEXT
+    // presses and an unwitting user just saw a settings list that did nothing.
+    int cursor = 4;
     bool layoutDrawn = false;
     bool redrawRows = true;
 
@@ -2069,6 +2076,18 @@ static bool bleSpamStoppedPrompt(const BleSpamSelection &selection, uint32_t sen
 }
 
 static void bleSpamRunScreen(const BleSpamSelection &selection, BleSpamConfig &config) {
+    // Same stale-flag problem as the menu: this screen is entered by a SEL press
+    // (START), and that flag is still set when the run loop reads it, which would
+    // immediately open the edit cursor on row 0. Start airing first, then let the
+    // user interact.
+    SelPress = false;
+    NextPress = false;
+    PrevPress = false;
+    EscPress = false;
+    AnyKeyPress = false;
+    SerialCmdPress = false;
+    vTaskDelay(30 / portTICK_PERIOD_MS);
+
     bool restart = false;
     do {
         BleSpamRunState runState;
@@ -2107,9 +2126,10 @@ static void bleSpamRunScreen(const BleSpamSelection &selection, BleSpamConfig &c
                 // publishes to the global options vector, so without this the
                 // only way to confirm spam is running was to watch the panel.
                 Serial.printf(
-                    "[SPAM] sent=%u active=%d heap=%u dma=%u\n",
+                    "[SPAM] sent=%u active=%d pps=%.0f heap=%u dma=%u\n",
                     (unsigned)runState.sent_count,
                     pAdvertising && pAdvertising->isAdvertising() ? 1 : 0,
+                    (double)runState.pkt_s,
                     (unsigned)ESP.getFreeHeap(),
                     (unsigned)radioLargestDmaBlock()
                 );
@@ -2317,6 +2337,23 @@ static bool bleSpamHandleCustomNameDevice(
 }
 
 static void bleSpamMenuUi() {
+    // Serial marker only: the spam menu owns its own draw loop, so without this
+    // there is no way to tell "menu never opened" from "menu opened but the
+    // attack did not start" when driving the device over the CLI.
+    Serial.println("[SPAM] menu opened");
+    // loopOptions() ignores SEL for 600 ms after a menu opens so a held button
+    // cannot pick the first entry. These screens are reached by that same SEL
+    // press, and check() consumes the flag eagerly, so without a scrub here the
+    // stale press lands on the attack list and immediately selects entry 0.
+    // Clearing every transient flag is what makes "open the menu" one action.
+    SelPress = false;
+    NextPress = false;
+    PrevPress = false;
+    EscPress = false;
+    AnyKeyPress = false;
+    SerialCmdPress = false;
+    vTaskDelay(30 / portTICK_PERIOD_MS);
+
     BleSpamConfig config = bleSpamLoadConfig();
     bool configChanged = false;
 
@@ -2330,6 +2367,10 @@ static void bleSpamMenuUi() {
         );
 
         if (attackIndex < 0) return;
+        // This screen chain never publishes to the global options vector, so the
+        // serial `nav`/`optionsJSON` output shows the parent menu instead. These
+        // markers are the only way to tell which screen the firmware is really on.
+        Serial.printf("[SPAM] attack=%d\n", attackIndex);
 
         BleSpamSelection selection;
         selection.attack_type = bleSpamGetAttackTypeByIndex(attackIndex);
@@ -2359,6 +2400,7 @@ static void bleSpamMenuUi() {
             );
 
             if (deviceIndex < 0) break;
+            Serial.printf("[SPAM] device=%d\n", deviceIndex);
 
             // Swift Pair and Beacon need custom name handling
             if (selection.attack_type == BLE_SPAM_ATTACK_WINDOWS_SWIFT_PAIR ||
