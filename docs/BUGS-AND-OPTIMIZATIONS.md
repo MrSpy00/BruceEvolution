@@ -16,6 +16,96 @@ Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.4** sürümüne g
 
 ---
 
+---
+
+## v0.4 düzeltme turu 3 — "havada paket var, telefonda hiçbir şey yok"
+
+Tarih: 2026-12-08 · Cihaz: M5StickS3, COM10 · Derleme: `m5stack-sticks3-evolution`
+
+Kullanıcı şikayeti: **"BLE Spam ve Death Attack sağlıklı görünüyor ama gerçekte hiçbir şey olmuyor."**
+Bu doğruydu. Paketler havaya çıkıyordu, payload byte-byte Flipper ile aynıydı, MAC rotasyonu çalışıyordu — ama alıcılar paketi **geçersiz sayıp atıyordu**.
+
+### 1. Kök neden A — yanlış PDU tipi (connectable)
+
+NimBLE, peripheral rolü derlenmiş olduğu için varsayılan olarak `BLE_GAP_CONN_MODE_UND` = **ADV_IND (connectable)** kullanır.
+
+| # | Sorun | Sonuç |
+| :-- | :--- | :--- |
+| 1 | ADV_IND'de **Flags AD zorunlu** | Apple/Android payload'ı 31 baytın tamamını dolduruyor, Flags'e yer yok → tarayıcı paketi bozuk sayıp atıyor |
+| 2 | Connectable | Bir telefon bağlanırsa controller advertising'i **tamamen durduruyor**, saldırı sessizce ölüyor |
+| 3 | `setConnectableMode(NON)` tek başına yetmiyor | NimBLE `(conn=NON, disc=GEN)` → **ADV_SCAN_IND** seçiyor; bu hâlâ scannable ve hâlâ Flags istiyor |
+
+**Düzeltme:** hem `setConnectableMode(BLE_GAP_CONN_MODE_NON)` hem `setDiscoverableMode(BLE_GAP_DISC_MODE_NON)` → gerçek `ADV_NONCONN_IND` broadcast.
+Uygulandığı yerler: `ble_spam` ana yolu, iBeacon, `BLE_Suite` (advertisingSpamSingle, DoS spam, FastPair popups).
+
+**Kanıt (havadan):** spam'e bağlanma denemesi **reddedildi** (`BleakDeviceNotFoundError`) → PDU gerçekten non-connectable.
+
+### 2. Kök neden B — TX gücü hiç uygulanmıyordu
+
+`esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ...)` ESP32-S3'te **`0xFF` döndürüyor** ("enhanced tx power" rework'ü getter'ı ve setter'ı bozmuş). NimBLE kaynağı bunu şöyle ele alıyor: `if (pwr == 0xFF) pwr = esp_ble_tx_power_get(ESP_BLE_PWR_TYPE_CONN_HDL3);`
+
+Ölçüm öncesi: `tx_level=-1`, havada RSSI **-63 dBm** (istenen +21 dBm için absürt zayıf).
+
+**Düzeltme:** `esp_ble_tx_power_set_enhanced(ESP_BLE_ENHANCED_PWR_TYPE_ADV, 0, level)`, başarısızsa legacy'ye düş.
+Ölçüm sonrası: `req=15 (P21) readback=11 (P9, +9 dBm)` — S3'ün donanım maksimumu; P21 zaten clamp ediliyor.
+
+`BLE_Suite::initBLE` ayrıca `NimBLEDevice::setPower(ESP_PWR_LVL_P9)` çağırıyordu; bu API **dBm** bekliyor ama enum **index** (11) alıyordu → her saldırı +11 dBm istiyordu. Aynı enhanced yola alındı.
+
+### 3. Dwell ölçümü (havadan, ikinci radyo)
+
+| `adv_ms` | 5 s'de yakalanan Apple reklamı |
+| :-- | :-- |
+| **5** | **153** |
+| 12 | 18 |
+| 20 | 21 |
+| 40 | 1 |
+
+Dwell bir advertising interval'in (20 ms) altında olmalı: controller ilk event'i `start()` döner dönmez gönderiyor, 12 ms ve üstü sadece **aynı adresi tekrar** gönderiyor. `adv_ms=5` doğru değer.
+
+> **Not:** cihazın kendi sayacı (`sent=600` / 3 s = 200 pps) döngü turunu sayıyor; havaya çıkan tekil reklam ~30/s. İkisi farklı şey ölçüyor ve raporda karıştırılmamalı.
+
+### 4. Death Attack — yalan raporlar
+
+| # | Sorun | Düzeltme |
+| :-- | :--- | :--- |
+| 1 | **nRF24 kanal tablosu yanlış:** `{37,38,39}` | RF24 kanal *n* = 2400+*n* MHz → carrier **2437/2438/2439** MHz'de, BLE reklam kanalları 2402/2426/2480 hiç dokunulmuyordu. Doğrusu `{2, 26, 80}` |
+| 2 | `sweepBursts` duvar saatini sayıyordu | nRF24 hiç init edilmese bile 200 ms'de bir artıyordu → her koşu yeşil. Artık `isBLEJammingActive() && getCurrentBLEChannel() >= 0` şart |
+| 3 | BLOCK `holdMs=0` geçiyordu | "Held the link for Ns" yazıyordu ama hiç link tutmuyordu. Artık `min(remaining, 3 s)` gerçekten tutuyor |
+| 4 | LINK_DROP 120 ms tutuyordu | Hiçbir peer bunu fark etmez. Aynı şekilde uzun tutuyor |
+| 5 | FLOOD "Connected and held the link" | FLOOD hiç link tutmaz; artık "Connection churn accepted" / "No link held in FLOOD mode" |
+| 6 | Header "measured packet error rate" vaat ediyordu | Böyle bir ölçüm yok; iddia silindi |
+| 7 | Headless SWEEP önce BLE'yi açıyordu | Modun kendi kuralına aykırı (nRF24 bandı sahiplenmeli); SWEEP artık BLE kapalıyken koşuyor |
+
+> **Yapısal gerçek:** standart BLE, **başka bir cihazın sahip olduğu bağlantıyı koparamaz**. Link düşürmenin tek gerçek yolu jamming'dir ve o nRF24 gerektirir (bu donanımda yok). Bu yüzden LINK_DROP/BLOCK "connection hogging" yapar: hedefin bağlantı slotunu tutar, gerçek host'una ulaşmasını engeller. Ekran artık bunu açıkça yazıyor: **"Own links only, not other devices'"**.
+
+### 5. Aynı turda düzeltilen diğer hatalar
+
+- **FastPair popup spam çift sarma:** `createFastPairAdvertisement()` zaten tam AD dizisi döndürüyor (`03 03 2C FE` + `06 16 2C FE <model>`), ama `setManufacturerData()` onu ikinci kez sarıyordu → Android'in Fast Pair ayrıştırıcısı **hiç görmüyordu**. Ayrıca üretilen rastgele MAC hiç uygulanmıyordu (duplicate filter tüm koşuyu tek reklama indiriyordu) ve `start()` kontrol edilmiyordu.
+- **`generateRandomMac()` yanlış bit:** `(mac[0] & 0xFE) | 0x02` = non-resolvable private address; controller bununla reklam vermeyi reddeder. Doğrusu `(mac[0] & 0x3F) | 0xC0`.
+- **`stopBLEStack()` use-after-free:** `pBLEScan` raw pointer'ını herhangi bir BLE Suite saldırısı free ediyor, sonra `stop()` çağrılıyordu. Artık canlı host durumu kontrol ediliyor.
+- **`disPlayBLESend()` sahte bağlantı:** `getAdvertising()->start()` reddedilse bile `BLEConnected = true` yazıyordu.
+- **31 bayt taşması:** BLE Suite spam payload'ı (manufacturer 9 B + isim 15 B + 128-bit UUID 18 B = 42 B) 31 bayta sığmıyor; NimBLE fazlasını sessizce atıyor, dönüş değerleri kontrol edilmiyordu. Tek AD dizisine indirildi.
+- **`advertisingSpam` sayacı:** kabul edilen batch yerine döngü turunu sayıyordu.
+- **iBeacon MAC zehirlemesi:** `m_ownAddrType` deinit'te sıfırlanmıyor; iBeacon RANDOM bırakıp boot'un geri kalanındaki tüm BLE oturumlarını bozuyordu.
+
+### 6. Cihazda doğrulama
+
+```text
+apple_pairing   sent= 600 fails=0 OK      swift      sent= 600 fails=0 OK
+apple_action    sent= 600 fails=0 OK      samsung    sent= 600 fails=0 OK
+apple_nyob      sent= 600 fails=0 OK      beacon     sent= 600 fails=0 OK
+android         sent= 600 fails=0 OK      random     sent= 600 fails=0 OK
+
+[DEATH] SWEEP needs an NRF24 module (not detected)      <- dürüst ret
+[DEATH] attempts=5 connected=0 drops=0 refused=5
+[DEATH] no measurable effect                            <- dürüst rapor
+
+5 hızlı aç/kapa sonrası: Free heap 133,947 B (sabit), Free PSRAM 8,384,524 B
+taramalar sonrası: 3-4 cihaz bulunuyor, saat çalışıyor
+```
+
+**Havadan (ikinci radyo):** 5 s'de 153 Apple reklamı, hepsi geçerli static-random MAC (173/176), bağlanma reddedildi → gerçek `ADV_NONCONN_IND`.
+
 ## v0.4 düzeltme turu 2 — BLE Spam hızı, saat ve nRF24 teşhisi (ölçülmüş)
 
 Tarih: 2026-12-08 · Cihaz: M5StickS3, COM10 · Derleme: `m5stack-sticks3-evolution`
