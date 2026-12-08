@@ -16,7 +16,7 @@ Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.4** sürümüne g
 
 ---
 
-## v0.4.1 — BLE Spam hızı, saat ve nRF24 teşhisi (ölçülmüş)
+## v0.4 düzeltme turu 2 — BLE Spam hızı, saat ve nRF24 teşhisi (ölçülmüş)
 
 Tarih: 2026-12-08 · Cihaz: M5StickS3, COM10 · Derleme: `m5stack-sticks3-evolution`
 
