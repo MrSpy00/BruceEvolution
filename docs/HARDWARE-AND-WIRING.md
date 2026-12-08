@@ -12,8 +12,8 @@ Bu rehber, **M5StickS3** (`ESP32-S3-PICO-1-N8R8`) kartı üzerinde **BruceEvolut
 - IR: TX `G46`, RX `G42`. Buttons: `SEL=G11`, `DW=G12`. USB: `D-=G19`, `D+=G20`.
 - Never drive `G26..G37` (flash/PSRAM) or the display/USB pins; power external modules from the correct rail and add a 10-47 µF capacitor across nRF24 VCC/GND.
 - **nRF24L01+ wiring (Hat2 pin numbers):** `GND`→1, `VCC`(3V3)→13, `SCK`→2, `MISO`→4, `MOSI`→6, `CSN`(G8)→9, `CE`(G1)→7, `IRQ` left open. Solder the capacitor directly across the module's VCC/GND legs, keep every wire under 10 cm, and never power it from `EXT_5V`/`5V_IN` — the module is 3.3 V only and burns on 5 V.
-- **nRF24 module header (physical, antenna up):** row1 `1 GND | 2 VCC`, row2 `3 CE | 4 CSN`, row3 `5 SCK | 6 MOSI`, row4 `7 MISO | 8 IRQ` — the Nordic reference-module `J1` order. Pin 1 is the square pad and also the only pin with continuity to the metal shield.
-- **CC1101 has two physical variants:** a single-row 8-pin DIP (`GND, VCC, GDO0, CSN, SCK, MOSI, MISO, GDO2`) and a 2×4 (`VCC/GND, MOSI/CLK, MISO/GDO2, GDO0/CSN`). Always follow the silk-screen labels, never the position.
+- **nRF24 module header (physical, antenna up, pins toward you):** **2 rows × 4 columns.** Upper row (nearest the antenna), left to right: `1 GND | 2 VCC | 3 CE | 4 CSN`. Lower row: `5 SCK | 6 MOSI | 7 MISO | 8 IRQ`. Top-left is pin 1, bottom-right is pin 8 — the Nordic reference-module `J1` order. Pin 1 is the square pad and also the only pin with continuity to the metal shield. Read as four rows of two instead, you wire VCC to CE and the module never answers SPI.
+- **CC1101 has two physical variants:** a single-row 8-pin DIP (`GND, VCC, GDO0, CSN, SCK, MOSI, MISO, GDO2`) and a 2×4 (`VCC/GND, MOSI/CLK, MISO/GDO2, GDO0/CSN` in columns). The 2×4 order differs between vendors and some clones mirror the two columns, so always follow the silk-screen labels, never the position — identify `GND` by continuity to the shield, then `VCC` by its 0.4-0.7 V diode drop.
 - **v0.2 power profile:** `NRF24 > Power: Capacitor ok | No capacitor`. With no capacitor the firmware drops to `RF24_PA_LOW`, widens the hop spacing and re-inits the radio automatically if it drops off the SPI bus mid-TX. Ask once on first menu entry and persists to `/bruce.conf`.
 - **Verify pin 1 on every module** with the square solder pad, a continuity test to the metal shield (`GND`) or a diode test for `VCC` before applying power.
 - Full pin tables, Hat2-Bus pinout and per-module wiring follow in Turkish.
@@ -89,7 +89,7 @@ CC1101 modülleri **tek tip değildir**; piyasada iki farklı fiziksel dizilim v
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | Sinyal | `GND` | `VCC` | `GDO0` | `CSN` | `SCK` | `MOSI` | `MISO` | `GDO2` |
 
-**Varyant 2 — 2×4 çift sıra (küçük mavi kart).** Pinler kartın alt kenarında 4+4 dizilir:
+**Varyant 2 — 2×4 çift sıra (küçük mavi kart).** Pinler kartın alt kenarında 4+4 dizilir. Bu dizilim **karttan karta değişir ve bazı klonlarda sol/sağ sütun aynalanmıştır**; aşağıdaki tablo yalnızca ipek baskı birebir eşleşiyorsa geçerlidir:
 
 | Konum | Sol sütun | Sağ sütun |
 | :--- | :--- | :--- |
@@ -277,8 +277,9 @@ SD kart okuyucuların çoğu **6 pin tek sıra** kullanır. İki yaygın sıra v
 PN532 kartının üzerindeki DIP switch konumuna göre iki bağlantı seçeneğin var:
 
 **Seçenek 1: Grove I2C (Önerilen, sadece 4 kablo)**
-- Switch: `SEL0=1, SEL1=0` (I2C modu).
-- `VCC -> EXT_5V` (veya modül 3.3V destekliyorsa `3V3`), `GND -> GND`, `SDA -> G9`, `SCL -> G10`.
+- Switch: `SEL0=1, SEL1=0` (bazı kartlarda `Channel 1=ON, Channel 2=OFF`) — I2C modu.
+- `VCC -> 3V3`, `GND -> GND`, `SDA -> G9`, `SCL -> G10`.
+- Yalnızca seviye dönüştürücüsü olan kartlarda (Elechouse V3 gibi, manual'de `VCC: 3.3V~5V`) `EXT_5V` de kullanılabilir. Klon kartlarda 3V3'te kal — 5V karta kalıcı zarar verir.
 - Menü: `RFID > Config > RFID Module > PN532-I2C`.
 
 **Seçenek 2: Hat2-Bus SPI**
@@ -292,7 +293,22 @@ PN532 kartının üzerindeki DIP switch konumuna göre iki bağlantı seçeneği
 
 PN532 **en çok karıştırılan modüldür** çünkü piyasada en az üç farklı başlık düzeni var ve hiçbiri diğerine benzemez. **Pozisyona göre değil, ipek baskı etiketine göre bağla.**
 
-**Varyant 1 — Kırmızı V3 kart, 2×5 başlık (en yaygın).** Kartın üst kenarında 10 pin, 2 sıra:
+**Varyant 1 — Elechouse PN532 V3 (kırmızı kart, referans tasarım).** Üreticinin kendi V3 manual'ine göre kartın **iki tek sıra başlığı** vardır — 2×5 değil:
+
+| Başlık | Pin sırası (1 → 8) |
+| :--- | :--- |
+| **8'li SPI / kontrol** | `SCK`, `MISO`, `MOSI`, `SS`, `VCC`, `GND`, `IRQ`, `RSTO` |
+| **4'lü I2C** | `GND`, `VCC`, `SDA`, `SCL` |
+
+I2C ve HSU **aynı pinleri paylaşır**: kartın ön yüzünde `SDA`/`SCL`, arka yüzünde `TXD`/`RXD` yazar. Mod anahtarı kartta `Channel 1 / Channel 2` (bazı klonlarda `SEL0 / SEL1`) olarak basılıdır:
+
+| Çalışma modu | Channel 1 | Channel 2 |
+| :--- | :---: | :---: |
+| HSU (UART) | OFF | OFF |
+| I2C | ON | OFF |
+| SPI | OFF | ON |
+
+**Varyant 2 — 2×5 çift sıra başlıklı klon.** Bazı ucuz klonlar 10 pini tek 2×5 başlıkta toplar. Bu dizilim **üreticiden üreticiye değişir ve doğrulanmış bir standart değildir**; aşağıdaki tablo yalnızca ipek baskın birebir eşleşiyorsa geçerlidir:
 
 | Konum | Sol sütun | Sağ sütun |
 | :--- | :--- | :--- |
@@ -302,11 +318,9 @@ PN532 **en çok karıştırılan modüldür** çünkü piyasada en az üç farkl
 | **4. sıra** | `IRQ` | `RSTO` |
 | **5. sıra** | `SDA` | `SCL` |
 
-**Varyant 2 — Adafruit/ShillehTek tarzı.** Tek sıra 8 pin, sıra: `SCK, MISO, MOSI, SS, VCC, GND, IRQ, RSTO`.
-
 **Varyant 3 — Sadece I2C başlığı olan küçük kart.** 4 pin: `VCC, GND, SDA, SCL` (bazı kartlarda `SDA`=`SDA/RX`, `SCL`=`SCL/TX`).
 
-> **Kritik:** `VCC` ve `GND`'yi ters bağlamak PN532'yi yakar. Kartın üzerindeki etiketi okuyamıyorsan **bağlamadan önce** multimetre ile `GND`'yi doğrula (metal ekran veya anten bobini ile süreklilik veren pin).
+> **Kritik:** `VCC` ve `GND`'yi ters bağlamak PN532'yi yakar. Kartın üzerindeki etiketi okuyamıyorsan **bağlamadan önce** multimetre ile `GND`'yi doğrula (metal ekran veya anten bobini ile süreklilik veren pin). `GND` bulunduktan sonra `VCC`, `GND`'ye göre ~0.4–0.7 V diyot düşümü veren pindir.
 
 **Modül seçiminde dikkat:** Klon PN532 kartlarında DIP switch yerine **lehim jumper** olabilir. I2C moduna geçmek için `SEL0=1, SEL1=0` konumunu jumper ile kurman gerekir.
 
