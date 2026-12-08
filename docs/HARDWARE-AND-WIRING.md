@@ -131,21 +131,19 @@ Harici antenli **`nRF24L01+PA+LNA`** modelini kullan; anteni olmayan çıplak PC
 
 Bu tablo, modülü ** anten yukarıda, pinler sana dönük** şekilde tutarken geçerlidir. Pin numaralandırması Nordic'in resmî `nRF24L01+ Reference Module` dokümanındaki `J1` konnektör tablosuyla birebir aynıdır:
 
-| Konum | Sol sütun | Sağ sütun |
-| :--- | :--- | :--- |
-| **1. sıra (antene en yakın)** | **1** `GND` | **2** `VCC` |
-| **2. sıra** | **3** `CE` | **4** `CSN` |
-| **3. sıra** | **5** `SCK` | **6** `MOSI` |
-| **4. sıra (antenden en uzak)** | **7** `MISO` | **8** `IRQ` |
+| Sıra | 1. pin (en sol) | 2. pin | 3. pin | 4. pin (en sağ) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Üst sıra** (antene en yakın) | **1** `GND` | **2** `VCC` | **3** `CE` | **4** `CSN` |
+| **Alt sıra** (antenden uzak) | **5** `SCK` | **6** `MOSI` | **7** `MISO` | **8** `IRQ` |
 
 ```
-        ┌─── anten / PCB kenarı ───┐
-             1 GND    2 VCC
-             3 CE     4 CSN
-             5 SCK    6 MOSI
-             7 MISO   8 IRQ
-        └─── alt kenar ───────────┘
+        ┌──────────── anten ────────────┐
+   1 GND   2 VCC   3 CE    4 CSN     ← üst sıra
+   5 SCK   6 MOSI  7 MISO  8 IRQ     ← alt sıra
+        └────────── alt kenar ─────────┘
 ```
+
+Yani **en sol üst = 1 (GND)**, **en sağ alt = 8 (IRQ)**. Üst sıra 1-2-3-4, alt sıra 5-6-7-8.
 
 **Pin 1'i kesin olarak bulmanın iki yolu:**
 

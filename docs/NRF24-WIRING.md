@@ -64,31 +64,31 @@ Kablo renkleri tamamen keyfîdir; elektriksel anlamı yoktur.
 
 ## 3.1. Modülün üzerindeki fiziksel pin dizilimi
 
-Modülün 8 pini **tek sıra değil, 2×4** dizilir. Anten yukarıda ve pinler sana dönükken:
-
-| Konum | Sol sütun | Sağ sütun |
-| :--- | :--- | :--- |
-| **1. sıra (antene en yakın)** | **1** `GND` | **2** `VCC` |
-| **2. sıra** | **3** `CE` | **4** `CSN` |
-| **3. sıra** | **5** `SCK` | **6** `MOSI` |
-| **4. sıra (antenden en uzak)** | **7** `MISO` | **8** `IRQ` |
+Modülün 8 pini **2 sıra × 4 sütun** dizilir (tek sıra değil). Anten yukarıda, modülün parçaların olduğu yüzü sana dönük ve pinler aşağı doğru bakarken:
 
 ```
-        ┌─── anten / PCB kenarı ───┐
-             1 GND    2 VCC
-             3 CE     4 CSN
-             5 SCK    6 MOSI
-             7 MISO   8 IRQ
-        └─── alt kenar ───────────┘
+              ┌──── anten ────┐
+                 ↑ üst sıra (antene en yakın)
+   1 GND   2 VCC   3 CE   4 CSN     ← sol → sağ
+   5 SCK   6 MOSI  7 MISO 8 IRQ     ← alt sıra (antenden uzak)
+              └──── alt kenar ────┘
 ```
+
+| Sıra | 1. pin (en sol) | 2. pin | 3. pin | 4. pin (en sağ) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Üst sıra** (antene en yakın) | **1** `GND` | **2** `VCC` | **3** `CE` | **4** `CSN` |
+| **Alt sıra** (antenden uzak) | **5** `SCK` | **6** `MOSI` | **7** `MISO` | **8** `IRQ` |
+
+Yani: **en sol üst = 1 (GND)**, **en sağ alt = 8 (IRQ)**. Üst sıra 1-2-3-4, alt sıra 5-6-7-8.
 
 Bu numaralandırma Nordic'in resmî `nRF24L01+ Reference Module` (`J1` konnektör) tablosuyla birebir aynıdır:
 `1 GND, 2 VDD, 3 CE, 4 CSN, 5 SCK, 6 MOSI, 7 MISO, 8 IRQ`.
 
 **Pin 1'i kesin olarak bulmanın iki yolu:**
 
-1. **Kare lehim pedi:** Pin 1'in (`GND`) pedi **kare**, diğer yedi ped yuvarlak/dikdörtgendir. Antene en yakın sıradaki sol pindir.
+1. **Kare lehim pedi:** Pin 1'in (`GND`) pedi **kare**, diğer yedi ped yuvarlak/dikdörtgendir. Üst sıradaki en soldaki pindir.
 2. **Multimetre süreklilik testi:** Cihaz kapalıyken modülün metal ekranına (veya anten konnektörünün dış metaline) bir prob, pinlere diğer probu değdir. **Süreklilik veren pin `GND` = pin 1**'dir. Bu test yanlış bağlantıyı kesin olarak eler.
+   Bu iki testi ters tutarsan (modülü arkadan bakarak bağlarsan) sol-sağ aynalanır; **her zaman yukarıdaki iki testle pin 1'i doğrula.**
 
 > ⚠️ **Yaygın yanlış:** Bazı topluluk görselleri pinleri `GND, VCC, SCK, MISO, MOSI, CSN, CE, IRQ` gibi **işlev sırasına** göre dizer. Bu fiziksel dizilim değildir; `VCC` ile `GND`'yi ters bağlamana yol açar. Fiziksel sıra yukarıdaki tablodur.
 
