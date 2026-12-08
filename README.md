@@ -131,13 +131,13 @@ PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) ile doğrulanmış fin
 | Metrik | `m5stack-sticks3-evolution` (`0.4`) | `m5stack-sticks3-evolution-lite` (`0.4`) | Stok `m5stack-sticks3` (referans) |
 | :--- | ---: | ---: | ---: |
 | **PIO RAM (`.data + .bss`)** | `133,156 B` (`%40.6`) | `117,076 B` (`%35.7`) | `133,652 B` (`%40.8`) |
-| **PIO Flash (8 MB)** | `4,705,951 B` (`%56.1`) | `2,871,744 B` (`%34.2`) | `4,772,303 B` (`%56.9`) |
-| **Birleşik `.bin` (`0x0`)** | `4,772,032 B` | `2,871,744 B` | `4,838,384 B` |
+| **PIO Flash (8 MB)** | `4,707,211 B` (`%56.1`) | `2,872,688 B` (`%34.2`) | `4,772,303 B` (`%56.9`) |
+| **Birleşik `.bin` (`0x0`)** | `4,773,296 B` | `2,872,688 B` | `4,838,384 B` |
 
 | Yayın Dosyası | SHA-256 |
 | :--- | :--- |
-| `BruceEvolution-m5stack-sticks3.bin` | `87AF921250FD82FF1FD8AC6F57CA5DC6731B01156932B7B7A3F98F15E0137206` |
-| `BruceEvolution-m5stack-sticks3-lite.bin` | `11DCEF895EE76F46F1F27667F861014F0FF6984AA2B12A6A4AF3F2FA874550C5` |
+| `BruceEvolution-m5stack-sticks3.bin` | `9EB52BE2FD8164E07F6B7ED774A0F8566CF909740FBBB09885539D509849CBC1` |
+| `BruceEvolution-m5stack-sticks3-lite.bin` | `F61E1333F702C3F1657A455615652731DC2EB9FE69862B10ED37FF5F2514CA2F` |
 
 > Stok kolon, aynı kaynaktan alınan yerel referans derlemesidir. Resmi sürümle ölçülen karşılaştırma için [docs/COMPARISON.md](docs/COMPARISON.md).
 
@@ -269,7 +269,7 @@ Measured with PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`):
 | Metric | `m5stack-sticks3-evolution` (`0.4`) | `m5stack-sticks3-evolution-lite` (`0.4`) | Stock `m5stack-sticks3` (reference) |
 | :--- | ---: | ---: | ---: |
 | **PIO RAM (`.data + .bss`)** | `133,156 B` (`40.6%`) | `117,076 B` (`35.7%`) | `133,652 B` (`40.8%`) |
-| **PIO Flash (8 MB)** | `4,705,951 B` (`56.1%`) | `2,871,744 B` (`34.2%`) | `4,772,303 B` (`56.9%`) |
+| **PIO Flash (8 MB)** | `4,707,211 B` (`56.1%`) | `2,872,688 B` (`34.2%`) | `4,772,303 B` (`56.9%`) |
 | **Merged `.bin` (`0x0`)** | `4,770,800 B` | `2,871,216 B` | `4,838,384 B` |
 
 > The stock column is a local reference build from the same source. Per-release checksums are published in `SHA256SUMS.txt`; see [docs/COMPARISON.md](docs/COMPARISON.md) for the measured comparison against the official release.
