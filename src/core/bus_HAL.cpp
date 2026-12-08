@@ -606,15 +606,21 @@ static SPIClass *acquireSharedSPI(gpio_num_t sck, gpio_num_t miso, gpio_num_t mo
 SPIClass *acquireSPIBus(gpio_num_t sck, gpio_num_t miso, gpio_num_t mosi) {
     if (sck == GPIO_NUM_NC || miso == GPIO_NUM_NC || mosi == GPIO_NUM_NC) return nullptr;
 
+    // All three lines must match, not just MOSI: two peripherals can share MOSI
+    // while sitting on different SCK/MISO pins, and handing them the display's
+    // or SD card's already-configured controller would make every transfer fail
+    // silently (wrong pins clocked) instead of falling through to AUX_SPI.
 #if TFT_MOSI > 0
     // Same physical wiring as the display: it already owns a hardware controller, so reuse it
     // instead of trying to claim a second one on the same pins.
-    if (mosi == (gpio_num_t)TFT_MOSI) return &tft.getSPIinstance();
+    if (mosi == (gpio_num_t)TFT_MOSI && sck == (gpio_num_t)TFT_SCLK && miso == (gpio_num_t)TFT_MISO)
+        return &tft.getSPIinstance();
 #endif
 
     // Same physical wiring as the SD card: it is mounted for the whole program lifetime, so its
     // bus is already up and must not be reconfigured.
-    if (bruceConfigPins.SDCARD_bus.mosi != GPIO_NUM_NC && mosi == bruceConfigPins.SDCARD_bus.mosi) {
+    if (bruceConfigPins.SDCARD_bus.mosi != GPIO_NUM_NC && mosi == bruceConfigPins.SDCARD_bus.mosi &&
+        sck == bruceConfigPins.SDCARD_bus.sck && miso == bruceConfigPins.SDCARD_bus.miso) {
         return &sdcardSPI;
     }
 
