@@ -19,8 +19,15 @@ JSValue native_nrf24Begin(JSContext *ctx, JSValue *this_val, int argc, JSValue *
     if (channel > 125) channel = 125;
 
     NRFradio.setChannel(channel);
+#ifdef BRUCE_EVOLUTION
+    // Follow the user's power profile: PA_MAX on a capacitor-less module browns
+    // the board out on the first transmit.
+    NRFradio.setPALevel(nrf24PowerLevel());
+    NRFradio.setDataRate(nrf24DataRate());
+#else
     NRFradio.setPALevel(RF24_PA_MAX);
     NRFradio.setDataRate(RF24_2MBPS);
+#endif
 
     return JS_NewBool(true);
 }

@@ -41,6 +41,10 @@ bool nrf24LowSagMode();
 // Transmit power level that matches the profile.
 rf24_pa_dbm_e nrf24PowerLevel();
 
+// Data rate that matches the profile: 250 kbps in no-capacitor mode (a longer
+// airtime spreads the current draw), 2 Mbps otherwise.
+rf24_datarate_e nrf24DataRate();
+
 // Milliseconds to dwell on a channel before hopping. The low-sag profile waits
 // longer so the rail can recover between bursts instead of stacking spikes.
 uint16_t nrf24HopDwellMs();

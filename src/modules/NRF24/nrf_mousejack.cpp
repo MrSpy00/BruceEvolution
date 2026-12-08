@@ -720,8 +720,16 @@ static bool mj_scan() {
 static void mj_setupTxForTarget(const MjTarget &target) {
     NRFradio.stopListening();
     NRFradio.setAutoAck(false);
-    NRFradio.setDataRate(RF24_2MBPS);
+    // MouseJack frames are 2 Mbps by definition, so the rate stays fixed. The PA
+    // level must still follow the power profile: PA_MAX on a capacitor-less
+    // module browns the board out mid-injection, which is the exact failure the
+    // no-capacitor setting exists to avoid.
+#ifdef BRUCE_EVOLUTION
+    NRFradio.setPALevel(nrf24PowerLevel());
+#else
     NRFradio.setPALevel(RF24_PA_MAX);
+#endif
+    NRFradio.setDataRate(RF24_2MBPS);
     NRFradio.setAddressWidth(5);
     NRFradio.setChannel(target.channel);
     NRFradio.setRetries(0, 0);

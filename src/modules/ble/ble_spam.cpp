@@ -338,8 +338,14 @@ const char *generateRandomName() {
 
 void generateRandomMac(uint8_t *mac) {
     esp_fill_random(mac, 6);
-    mac[0] = (mac[0] & 0xFE) | 0x02;
+    // BLE random *static* address: two MSBs of the MSB (mac[0], display order)
+    // must be 11. The old (mac[0] & 0xFE) | 0x02 set the IEEE U/L bit instead,
+    // which is meaningless here and yields an invalid random address.
+    mac[0] = (mac[0] & 0x3F) | 0xC0;
 }
+
+// Defined below; ibeacon() must use the NimBLE-aware setter, not the chip MAC.
+static void bleSpamSetMac(const uint8_t *mac);
 
 BLEAdvertising *pAdvertising;
 
@@ -503,11 +509,13 @@ void ibeacon(const char *DeviceName, const char *BEACON_UUID, int ManufacturerId
         return;
     }
 
-    // The BT interface MAC can only be set once the controller exists;
-    // esp_iface_mac_addr_set() before init() left the stack half configured.
+    // The BT interface MAC can only be set once the controller exists.
+    // Use the NimBLE-aware setter: esp_iface_mac_addr_set() would poison the
+    // chip's in-RAM MAC table for the rest of the boot, so every later BLE
+    // session (BLE Send, scan) would come up on this random MAC.
     uint8_t macAddr[6];
     generateRandomMac(macAddr);
-    esp_iface_mac_addr_set(macAddr, ESP_MAC_BT);
+    bleSpamSetMac(macAddr);
 
     vTaskDelay(5 / portTICK_PERIOD_MS);
     esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, MAX_TX_POWER);
@@ -533,7 +541,14 @@ void ibeacon(const char *DeviceName, const char *BEACON_UUID, int ManufacturerId
 
     // Advertise once and hold it: re-issuing start() every few milliseconds
     // floods the NimBLE host task and trips a stack overflow in nimble_host.
-    pAdvertising->start();
+    // The screen tells the user to press a key to stop, so never claim success
+    // on a refused start().
+    if (!pAdvertising->start()) {
+        displayError("iBeacon: advertising failed to start", true);
+        pAdvertising->stop();
+        radioSafeBleDeinit();
+        return;
+    }
 
     bool running = true;
     while (running) {
@@ -627,6 +642,9 @@ struct BleSpamAttackOption {
 // 40 ms leaves room for the stop/start pair that performs the address change.
 #define BLE_SPAM_DEFAULT_ADV_MS 40
 #define BLE_SPAM_DEFAULT_GAP_MS 20
+// The dwell must cover at least one 20 ms advertising event; below that the host
+// is stopped before anything reaches the antenna.
+#define BLE_SPAM_MIN_ADV_MS 20
 
 struct BleSpamConfig {
     // adv_ms is how long one address stays on air. It must leave room for at
@@ -665,6 +683,10 @@ struct BleSpamRunState {
     bool cached_valid = false;
     BLEAdvertisementData cached_advertisement;
     BLEAdvertisementData working_advertisement;
+    // Last address actually handed to the controller, for the serial heartbeat.
+    // Without it "sent=NNN" cannot be told apart from "the same address was
+    // re-advertised NNN times".
+    uint8_t last_mac[6] = {0};
 };
 
 struct BleSpamEditState {
@@ -825,8 +847,8 @@ static uint32_t bleSpamMacRandDivisor(BleSpamMacRandMode mode) {
     }
 }
 
-static uint32_t bleSpamClampMs(uint32_t ms) {
-    if (ms < 1) return 1;
+static uint32_t bleSpamClampMs(uint32_t ms, uint32_t minimum = 1) {
+    if (ms < minimum) return minimum;
     if (ms > 10000) return 10000;
     return ms;
 }
@@ -861,7 +883,7 @@ static BleSpamConfig bleSpamLoadConfig() {
             prefs.putUChar("tx_power", static_cast<uint8_t>(config.tx_power));
             prefs.putUChar("tx_init", 2);
         } else {
-            config.adv_ms = bleSpamClampMs(prefs.getUInt("adv_ms", config.adv_ms));
+            config.adv_ms = bleSpamClampMs(prefs.getUInt("adv_ms", config.adv_ms), BLE_SPAM_MIN_ADV_MS);
             config.gap_ms = bleSpamClampMs(prefs.getUInt("gap_ms", config.gap_ms));
             config.mac_rand_mode = bleSpamClampMacMode(prefs.getUChar("mac_rand", config.mac_rand_mode));
             config.tx_power = bleSpamClampTxPower(prefs.getUChar("tx_power", config.tx_power));
@@ -876,7 +898,7 @@ static void bleSpamSaveConfig(const BleSpamConfig &config) {
 #if defined(BLE_SPAM_HAS_PREFERENCES)
     Preferences prefs;
     if (prefs.begin("ble_spam", false)) {
-        prefs.putUInt("adv_ms", bleSpamClampMs(config.adv_ms));
+        prefs.putUInt("adv_ms", bleSpamClampMs(config.adv_ms, BLE_SPAM_MIN_ADV_MS));
         prefs.putUInt("gap_ms", bleSpamClampMs(config.gap_ms));
         prefs.putUChar("tx_power", static_cast<uint8_t>(config.tx_power));
         prefs.putUChar("mac_rand", static_cast<uint8_t>(config.mac_rand_mode));
@@ -897,11 +919,11 @@ static uint32_t bleSpamMsStep(uint32_t ms) {
     return 500;
 }
 
-static uint32_t bleSpamAdjustMs(uint32_t ms, int direction) {
+static uint32_t bleSpamAdjustMs(uint32_t ms, int direction, uint32_t minimum = 1) {
     if (direction == 0) return ms;
     uint32_t step = bleSpamMsStep(ms);
     int32_t next = static_cast<int32_t>(ms) + direction * static_cast<int32_t>(step);
-    if (next < 1) next = 1;
+    if (next < (int32_t)minimum) next = (int32_t)minimum;
     if (next > 10000) next = 10000;
     return static_cast<uint32_t>(next);
 }
@@ -1235,7 +1257,34 @@ static void bleSpamApplyTxPower(BleSpamTxPower level) {
     esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, bleSpamTxPowerToLevel(level));
 }
 
-static void bleSpamSetMac(const uint8_t *mac) { esp_iface_mac_addr_set(mac, ESP_MAC_BT); }
+// Applies a random *static* address as the advertiser's own address.
+// mac[] is MSB-first (display order). NimBLE stores addresses little-endian, so
+// the static-random bits (two MSBs of the address) land in the last byte here.
+// Both the initial bring-up and every rotation MUST go through this, otherwise
+// the first advertisement goes out on the chip's real public MAC.
+//
+// Deliberately NOT esp_iface_mac_addr_set(): that writes the chip's in-RAM MAC
+// table, which the BT controller latches at esp_bt_controller_init(). It poisons
+// every later BLE session in the boot (BLE Send, scans) and reports a fake MAC.
+// ble_hs_id_set_rnd + own-addr-type changes only this advertising instance.
+static void bleSpamSetMac(const uint8_t *mac) {
+#ifdef CONFIG_BT_NIMBLE_ENABLED
+    uint8_t addr_le[6];
+    addr_le[0] = mac[5];
+    addr_le[1] = mac[4];
+    addr_le[2] = mac[3];
+    addr_le[3] = mac[2];
+    addr_le[4] = mac[1];
+    addr_le[5] = (mac[0] & 0x3F) | 0xC0;
+    ble_hs_id_set_rnd(addr_le);
+    NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_RANDOM);
+#else
+    uint8_t addr[6];
+    memcpy(addr, mac, 6);
+    addr[5] |= 0xC0; // Bluedroid index 5 is the MSB (big-endian array)
+    esp_ble_gap_set_rand_addr(addr);
+#endif
+}
 
 static uint64_t bleSpamMacRngState = 0;
 
@@ -1264,7 +1313,10 @@ static void bleSpamFastRandomMac(uint8_t *mac) {
     mac[3] = (uint8_t)((r1 >> 24) & 0xFF);
     mac[4] = (uint8_t)(r2 & 0xFF);
     mac[5] = (uint8_t)((r2 >> 8) & 0xFF);
-    mac[0] = (mac[0] & 0xFE) | 0x02;
+    // mac[] here is MSB-first (display order). A BLE random *static* address is
+    // one whose two most significant bits are 11, so they belong in mac[0].
+    // The old (mac[0] & 0xFE) | 0x02 produced a non-resolvable private address.
+    mac[0] = (mac[0] & 0x3F) | 0xC0;
 }
 
 // 16-char printable ASCII name, regenerated every call via xorshift — used for beacon random spam
@@ -1629,31 +1681,9 @@ static void
 bleSpamRestartAdvertiserForMac(BleSpamRunState &state, const BleSpamConfig &config, const uint8_t *mac) {
     if (pAdvertising) pAdvertising->stop();
 
-    // Set the address at the hardware/interface level first — works for both stacks
-    esp_iface_mac_addr_set(mac, ESP_MAC_BT);
-
-#ifdef CONFIG_BT_NIMBLE_ENABLED
-    // NimBLE keeps its own copy of the random address in the host layer.
-    // ble_hs_id_set_rnd expects bytes in little-endian order (byte 0 = LSB of address).
-    // A valid random static address requires the two MSBs of the *most significant byte*
-    // (which is byte[5] in big-endian / byte[0] in little-endian) to be set to 11.
-    uint8_t addr_le[6];
-    addr_le[0] = mac[5] | 0xC0; // MSB of address with random static bits set
-    addr_le[1] = mac[4];
-    addr_le[2] = mac[3];
-    addr_le[3] = mac[2];
-    addr_le[4] = mac[1];
-    addr_le[5] = mac[0];
-    ble_hs_id_set_rnd(addr_le);
-    NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_RANDOM);
-#else
-    // Bluedroid: the GAP API handles the random address directly.
-    // Same MSB requirement applies.
-    uint8_t addr[6];
-    memcpy(addr, mac, 6);
-    addr[5] |= 0xC0;
-    esp_ble_gap_set_rand_addr(addr);
-#endif
+    // Stop first, then apply the new address through the one shared helper so
+    // the initial bring-up and every rotation use identical byte ordering.
+    bleSpamSetMac(mac);
 
     state.mac_initialized = true;
     // pAdvertising is still valid — caller proceeds straight to start()
@@ -1679,6 +1709,7 @@ bleSpamSendTick(BleSpamRunState &state, const BleSpamConfig &config, const BleSp
         uint8_t nextMac[6];
         if (bleSpamGetNextMac(state, config.mac_rand_mode, nextMac)) {
             bleSpamRestartAdvertiserForMac(state, config, nextMac);
+            memcpy(state.last_mac, nextMac, 6);
         }
 
         if (!pAdvertising) return;
@@ -1691,29 +1722,52 @@ bleSpamSendTick(BleSpamRunState &state, const BleSpamConfig &config, const BleSp
             bleSpamSelectAdvertisement(state, attackType, deviceIndex);
         if (!advertisementData) {
             Serial.println("[SPAM] no payload");
+            state.next_send_ms = now + config.adv_ms + config.gap_ms;
             return;
         }
 
         if (!pAdvertising->setAdvertisementData(*advertisementData)) {
-            Serial.println("[SPAM] setAdvertisementData failed");
+            // Without advancing the timer this returns to the same tick every
+            // millisecond and hammers the NimBLE host instead of backing off.
+            Serial.printf(
+                "[SPAM] setAdvertisementData failed (len=%u)\n",
+                (unsigned)advertisementData->getPayload().size()
+            );
+            state.next_send_ms = now + config.adv_ms + config.gap_ms;
             return;
         }
 
-        // The interval only has to put at least one packet on air inside the
-        // adv_ms window; the address rotation is what makes each packet look
-        // like a new device. BLE rejects itvl_min < 0x20 with BLE_HS_EINVAL, so
-        // clamp to 20 ms..10.24 s.
-        uint32_t intervalMs = config.adv_ms;
-        if (intervalMs < 1) intervalMs = 1;
-        uint32_t interval625 = (intervalMs * 1000UL) / 625UL;
-        if (interval625 < 0x21) interval625 = 0x21;
-        if (interval625 > 0x4000) interval625 = 0x4000;
-        pAdvertising->setMinInterval((uint16_t)(interval625 - 1));
-        pAdvertising->setMaxInterval((uint16_t)interval625);
+        // adv_ms is the DWELL time for one address; the advertising interval has
+        // to be shorter than it or the host is stopped before the first event
+        // fires. BLE's floor for a connectable/non-connectable interval is
+        // 0x20 (20 ms), so pin the interval there and let adv_ms decide how many
+        // events go out per address. The old code set interval = adv_ms, which
+        // made a 40 ms dwell race a 40 ms interval: usually zero packets on air
+        // while the UI still counted a "sent" per loop tick.
+        const uint16_t interval625 = 0x20; // 20 ms
+        pAdvertising->setMinInterval(interval625);
+        pAdvertising->setMaxInterval(interval625);
 
         bool alreadyAdvertising = pAdvertising->isAdvertising();
-        if (!alreadyAdvertising && !pAdvertising->start()) {
-            Serial.println("[SPAM] adv start failed");
+        if (alreadyAdvertising) {
+            // The previous address is still on air. Counting this as a sent
+            // packet is what made the UI look healthy while nothing new went
+            // out; stop and let the next tick do a clean start instead.
+            pAdvertising->stop();
+            state.adv_active = false;
+            state.next_send_ms = now + 5;
+            return;
+        }
+        if (!pAdvertising->start()) {
+            // Report why the host refused the advertisement instead of silently
+            // keeping the timer alive: a rejected payload/interval looks exactly
+            // like a working spam from the UI otherwise.
+            Serial.printf(
+                "[SPAM] adv start failed (len=%u itvl=%u)\n",
+                (unsigned)advertisementData->getPayload().size(),
+                (unsigned)interval625
+            );
+            state.next_send_ms = now + config.adv_ms + config.gap_ms;
             return;
         }
 
@@ -1845,7 +1899,7 @@ bleSpamConfigScreen(const BleSpamSelection &selection, BleSpamConfig &config, bo
         if (editState.editing) {
             if (check(NextPress)) {
                 if (editState.edit_row == 0) {
-                    config.adv_ms = bleSpamAdjustMs(config.adv_ms, 1);
+                    config.adv_ms = bleSpamAdjustMs(config.adv_ms, 1, BLE_SPAM_MIN_ADV_MS);
                     configChanged = true;
                 } else if (editState.edit_row == 1) {
                     config.gap_ms = bleSpamAdjustMs(config.gap_ms, 1);
@@ -1860,7 +1914,7 @@ bleSpamConfigScreen(const BleSpamSelection &selection, BleSpamConfig &config, bo
                 redrawRows = true;
             } else if (check(PrevPress)) {
                 if (editState.edit_row == 0) {
-                    config.adv_ms = bleSpamAdjustMs(config.adv_ms, -1);
+                    config.adv_ms = bleSpamAdjustMs(config.adv_ms, -1, BLE_SPAM_MIN_ADV_MS);
                     configChanged = true;
                 } else if (editState.edit_row == 1) {
                     config.gap_ms = bleSpamAdjustMs(config.gap_ms, -1);
@@ -2098,7 +2152,7 @@ static void bleSpamRunScreen(const BleSpamSelection &selection, BleSpamConfig &c
             if (editState.editing) {
                 if (check(NextPress)) {
                     if (editState.edit_row == 0) {
-                        config.adv_ms = bleSpamAdjustMs(config.adv_ms, 1);
+                        config.adv_ms = bleSpamAdjustMs(config.adv_ms, 1, BLE_SPAM_MIN_ADV_MS);
                     } else if (editState.edit_row == 1) {
                         config.gap_ms = bleSpamAdjustMs(config.gap_ms, 1);
                     } else if (editState.edit_row == 2) {
@@ -2111,7 +2165,7 @@ static void bleSpamRunScreen(const BleSpamSelection &selection, BleSpamConfig &c
                     configDirty = true;
                 } else if (check(PrevPress)) {
                     if (editState.edit_row == 0) {
-                        config.adv_ms = bleSpamAdjustMs(config.adv_ms, -1);
+                        config.adv_ms = bleSpamAdjustMs(config.adv_ms, -1, BLE_SPAM_MIN_ADV_MS);
                     } else if (editState.edit_row == 1) {
                         config.gap_ms = bleSpamAdjustMs(config.gap_ms, -1);
                     } else if (editState.edit_row == 2) {
@@ -2375,10 +2429,16 @@ void bleSpamRunHeadless(const String &attack, int deviceIndex, uint32_t seconds)
         if (millis() - lastReport >= 2000) {
             lastReport = millis();
             Serial.printf(
-                "[SPAM] sent=%u active=%d adv=%d heap=%u dma=%u\n",
+                "[SPAM] sent=%u active=%d adv=%d mac=%02X:%02X:%02X:%02X:%02X:%02X heap=%u dma=%u\n",
                 (unsigned)state.sent_count,
                 (int)state.adv_active,
                 pAdvertising && pAdvertising->isAdvertising() ? 1 : 0,
+                state.last_mac[0],
+                state.last_mac[1],
+                state.last_mac[2],
+                state.last_mac[3],
+                state.last_mac[4],
+                state.last_mac[5],
                 (unsigned)ESP.getFreeHeap(),
                 (unsigned)radioLargestDmaBlock()
             );

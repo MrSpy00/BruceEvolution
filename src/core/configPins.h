@@ -300,7 +300,7 @@ public:
     void setSpiPins(SPIPins value);
     void setI2CPins(I2CPins value);
     void setUARTPins(UARTPins value);
-    void validateSpiPins(SPIPins value);
+    void validateSpiPins(SPIPins &value);
     void validateI2CPins(I2CPins value);
     void validateUARTPins(UARTPins value);
 

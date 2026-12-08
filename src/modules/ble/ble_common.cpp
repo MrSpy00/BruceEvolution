@@ -111,6 +111,9 @@ void stopBLEStack() {
     pService = nullptr;
     pTxCharacteristic = nullptr;
     pRxCharacteristic = nullptr;
+    // The stack is gone, so NimBLE's internal scan object is freed too. Leaving
+    // the global non-null hands a dangling pointer to the next ble_scan() call.
+    pBLEScan = nullptr;
     deviceConnected = false;
     oldDeviceConnected = false;
     bleDataTransferEnabled = false;
@@ -317,7 +320,10 @@ void ble_scan() {
             options.emplace_back(bt_title.c_str(), [=]() { ble_info(bt_name, bt_address, bt_signal); });
         }
 
-        if (deviceCount > MAX_DISPLAY_DEVICES) { options.emplace_back("... and more devices", nullptr); }
+        // A header row, not a selectable action: loopOptions() invokes the
+        // chosen Option's std::function, and an empty one aborts the device with
+        // std::bad_function_call. Use a no-op so the row is merely inert.
+        if (deviceCount > MAX_DISPLAY_DEVICES) { options.emplace_back("... and more devices", []() {}); }
     } catch (...) {
         displayError("BLE scan error");
         pBLEScan->clearResults();

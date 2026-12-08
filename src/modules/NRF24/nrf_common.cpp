@@ -1,6 +1,9 @@
 #include "nrf_common.h"
 #include "../../core/bus_HAL.h"
 #include "../../core/mykeyboard.h"
+#if defined(ARDUINO_M5STICK_S3)
+#include <M5Unified.h>
+#endif
 
 RF24 NRFradio(bruceConfigPins.NRF24_bus.io0, bruceConfigPins.NRF24_bus.cs);
 HardwareSerial NRFSerial = HardwareSerial(2); // Uses UART2 for External NRF's
@@ -17,6 +20,14 @@ rf24_pa_dbm_e nrf24PowerLevel() {
     // PA_LOW is roughly +5 dBm: still usable at short range, a fraction of the
     // pulse current, which is exactly the trade a capacitor-less module needs.
     return nrf24LowSagMode() ? RF24_PA_LOW : RF24_PA_MAX;
+}
+
+rf24_datarate_e nrf24DataRate() {
+    // 250 kbps keeps the PA on for longer per bit but needs far less peak
+    // current per unit time than 2 Mbps bursts, which is what browns out a
+    // capacitor-less module. MouseJack needs 2 Mbps to talk to its targets, so
+    // that path keeps its own rate.
+    return nrf24LowSagMode() ? RF24_250KBPS : RF24_2MBPS;
 }
 
 uint16_t nrf24HopDwellMs() {
@@ -78,10 +89,15 @@ static void nrfDeselectSiblingCs() {
 #endif
     };
     for (gpio_num_t cs : siblingCs) {
-        if (cs != GPIO_NUM_NC && cs != bruceConfigPins.NRF24_bus.cs && cs != bruceConfigPins.NRF24_bus.io0) {
-            pinMode(cs, OUTPUT);
-            digitalWrite(cs, HIGH);
+        // Skip the UART pins: PN532 CS defaults to G43 on this board, which is
+        // also UART TX (Serial1). Driving it as an output permanently detaches
+        // the UART and silently kills GPS/BadUSB for the rest of the boot.
+        if (cs == GPIO_NUM_NC || cs == bruceConfigPins.NRF24_bus.cs || cs == bruceConfigPins.NRF24_bus.io0 ||
+            cs == bruceConfigPins.uart_bus.rx || cs == bruceConfigPins.uart_bus.tx) {
+            continue;
         }
+        pinMode(cs, OUTPUT);
+        digitalWrite(cs, HIGH);
     }
 }
 #endif
@@ -270,8 +286,19 @@ void nrfDiagPrint(SerialDevice *out) {
         (int)bruceConfigPins.NRF24_bus.cs,
         (int)bruceConfigPins.NRF24_bus.io0
     );
+#if defined(ARDUINO_M5STICK_S3)
+    // Report the HAT2 rail but never switch it: nRF24 VCC belongs on pin 13
+    // (3V3). EXT_5V (pin 3) is a 5 V rail and destroys a 3.3 V-only module.
+    {
+        lockSysI2CBus();
+        bool extOn = M5.Power.getExtOutput();
+        unlockSysI2CBus();
+        out->printf("HAT2 EXT_5V: %s (nRF24 must be powered from 3V3 pin 13)\r\n", extOn ? "ON" : "OFF");
+        if (extOn) out->println("  WARNING: EXT_5V is on; do not connect it to the module VCC");
+    }
+#endif
     out->printf(
-        "Sibling CS: SD=%d CC1101=%d PN532=%d W5500=%d LoRa=%d sdcardMounted=%s misoLevel=%d\r\n",
+        "Sibling CS: SD=%d CC1101=%d PN532=%d W5500=%d LoRa=%d sdcardMounted=%s\r\n",
         (int)bruceConfigPins.SDCARD_bus.cs,
         (int)bruceConfigPins.CC1101_bus.cs,
         (int)bruceConfigPins.PN532_bus.cs,
@@ -282,9 +309,13 @@ void nrfDiagPrint(SerialDevice *out) {
         -1,
         -1,
 #endif
-        sdcardMounted ? "yes" : "no",
-        digitalRead(bruceConfigPins.NRF24_bus.miso)
+        sdcardMounted ? "yes" : "no"
     );
+    // digitalRead() on a pin that was never given a mode returns 0 and logs
+    // "pin not attached", so the old misoLevel=0 was not evidence of anything.
+    pinMode(bruceConfigPins.NRF24_bus.miso, INPUT_PULLUP);
+    delay(3);
+    out->printf("MISO idle level (pull-up): %d\r\n", digitalRead(bruceConfigPins.NRF24_bus.miso));
     out->printf(
         "Profile: %s | RF24_SPI_SPEED=%lu\r\n",
         nrf24LowSagMode() ? "no-capacitor (PA_LOW)" : "capacitor (PA_MAX)",

@@ -28,7 +28,9 @@ String scanChannels(bool web) {
         rpdValues[i] = channel[i];
     }
 
-    digitalWrite(bruceConfigPins.NRF24_bus.io0, HIGH);
+    // Leave CE LOW on exit. The old code drove it HIGH here, which parks the
+    // PA in transmit mode between sweeps and heats/browns the module.
+    digitalWrite(bruceConfigPins.NRF24_bus.io0, LOW);
 
     if (web) {
         for (int i = 0; i < CHANNELS; i++) {
