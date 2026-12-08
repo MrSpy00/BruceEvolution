@@ -241,7 +241,9 @@ evo_nrf diag
 > - `HAT2 EXT_5V: OFF`: nRF24'ün beslenmesi gereken hat **`3V3` (pin 13)**, `EXT_5V` (pin 3) değil. Teşhis bu hattın durumunu **sadece raporlar, asla açmaz** — 5 V modülü yakar.
 > - `MISO idle level (pull-up): 1`: `G4` gerçekten ölçülür (eski sürüm `digitalRead()`'i pin modu atamadan çağırdığı için her zaman `0` yazıyordu, kanıt değildi). `0` = hat toprağa çekili; `1` = hat boşta.
 > - `bitbang: misoIn=0 misoPullup=0`: `G4 (MISO)` harici olarak LOW'a çekili (3.3 V ulaşmıyor, 2×4 sırası ters ya da modül arızalı). 3 ms pull-up beklemesiyle ölçülür.
-> - `bitbang: misoIn=1 misoPullup=1` **ama** `STATUS=0xFF CFG=0xFF`: hat sağlıklı, fakat **modül SPI'ye hiç cevap vermiyor**. Bu, besleme yok / GND kopuk / CSN temas etmiyor demektir — yazılım sorunu değil.
+> - `bitbang: misoIn=1 misoPullup=1 misoPulldn=0 | ST=0x00 ...`: **besleme yok.** MISO, CSN asserted iken `0x00`'a kenetli ve her iki pull ile de oynak değil; bu, GND bağlı ama `3V3` bağlı değilken olan şeydir (iç ESD diyodu üzerinden GND'ye çekilir).
+> - `bitbang: misoIn=1 misoPullup=1 misoPulldn=0 | ST=0xFF ...`: hat boşta; modül hiç sürülmüyor (CSN temas etmiyor olabilir).
+> - `pin levels: CS(G8)=1 CE(G1)=0`: CSN idle HIGH ve CE idle LOW olmalı. CS sürekli 0 görünüyorsa hat kısa devredir.
 > - `raw@2000kHz STATUS=0x0E ... nrf_start=OK isChipConnected=yes`: Donanım ve 2 MHz SPI bağlantısı doğrulandı.
 > - `isPVariant=n/a`: yalnızca `isChipConnected=no` iken görünür. Ölü MISO hattında iki FEATURE okuması da `0x00` dönüp eşit olduğu için eskiden yanlışlıkla `yes` yazıyordu; artık modül yanıt vermiyorsa varyant iddia edilmez.
 
@@ -256,12 +258,15 @@ raw@2000kHz STATUS=0xFF CONFIG=0xFF EN_AA=0xFF SETUP_AW=0xFF RF_SETUP=0xFF
 nrf_start=FAIL isChipConnected=no isPVariant=n/a
 ```
 
-Okunuşu: **MISO hattı sağlıklı** (pull-up ile `1`), ama modül hiçbir registera cevap vermiyor
-(`0xFF` = hat boşta okunuyor). Bu **yazılım sorunu değildir** — modül ya beslenmiyor ya da SPI hattı
-ona ulaşmıyor. Sırasıyla kontrol et: `3V3` gerçekten geliyor mu (pin **13**), `GND` ortak mı (pin **1**),
-`CSN=G8` (pin **9**) ve `SCK=G5` (pin **2**) jumperları oturmuş mu, modülün 2×4 pin sırası ters mi
-takıldı. Eski sürüm burada `misoPullup=0` yazıyordu; o değer pin modu atanmadan yapılan bir
-`digitalRead()`'den geliyordu ve kanıt sayılmamalıydı.
+Okunuşu: MISO, CSN asserted iken `0x00`'a kenetli ve pull-down ile de oynamıyor → **modül
+MISO'yu sürümüyor ve beslemesi yok.** Bu **yazılım sorunu değildir.** Sırasıyla kontrol et: `3V3`
+gerçekten geliyor mu (pin **13**, multimetre ile ölç), `GND` ortak mı (pin **1**), `CSN=G8` (pin **9**) ve
+`SCK=G5` (pin **2**) jumperları oturmuş mu, modülün 2×4 başlığı ters mi takıldı.
+
+> Bu satırlar iki kez yanlış teşhis verdi: eski sürüm `misoPullup=0` yazıyordu çünkü
+> `digitalRead()` pin modu atanmadan çağrılıyordu. Sonra `misoPullup=1` "hat sağlıklı" diye
+> okundu, oysa tek başına pull-up **modül yok** ile **sağlıklı boşta hat** arasında ayrım yapamaz.
+> Artık pull-down ve CS/CE seviyeleri de ölçülüyor.
 
 ### Donanım seviyesinde
 

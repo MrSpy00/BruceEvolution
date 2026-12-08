@@ -16,6 +16,72 @@ Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.4** sürümüne g
 
 ---
 
+## v0.4.1 — BLE Spam hızı, saat ve nRF24 teşhisi (ölçülmüş)
+
+Tarih: 2026-12-08 · Cihaz: M5StickS3, COM10 · Derleme: `m5stack-sticks3-evolution`
+
+### 1. BLE Spam hâlâ yavaştı — iki konfig hatası hız düzeltmesini iptal ediyordu
+
+| # | Kök neden | Düzeltme |
+| :-- | :--- | :--- |
+| 1 | `bleSpamSaveConfig()` `tx_init = 1` yazıyordu, `bleSpamLoadConfig()` ise `>= 2` bekliyordu. Her kayıt "ilk açılış" gibi görünüyor, sonraki açılışta kullanıcının `adv_ms` değeri çöpe gidip varsayılanlar geri yazılıyordu | İki taraf da sürüm 3 kullanır |
+| 2 | `gap_ms` meşru olarak 0 olabilir, ama yükleyici en az 1'e kırpıyordu. Kaydedilmiş her koşu sessizce paket başına +1 ms kazanıyordu: 200 pkt/s → 167 | Kayıt ve yükleme yolları `minimum=0` geçer |
+| 3 | Sürüm 2, NVS'te eski 40 ms dwell tutan cihazları taşımak için eklenmişti; o cihazlar anahtarı eşleştirip eski değeri yüklemeye devam etti. Bu yüzden 5 ms varsayılanı gerçek donanımda hiç devreye girmedi | Şema sürümü 3'e yükseltildi; eski `adv_ms` bir kez yeniden tohumlanır |
+
+**Dwell artık belgelenmiş ayar.** Cihazda ölçüm (`evo_ble_spam apple_pairing 0 3 <adv_ms>`):
+
+| `adv_ms` | Paket / 3 s | pkt/s |
+| ---: | ---: | ---: |
+| 2 | 1001 | 334 |
+| 5 (varsayılan) | 600 | 200 |
+| 10 | 300 | 100 |
+| 20 | 150 | 50 |
+
+Reklam aralığı 20 ms BLE tabanında sabit kalır: controller `adv_start()` döner dönmez ilk event'i çıkarır, dwell yalnızca o adresin havada ne kadar kaldığını belirler.
+
+### 2. OTA (havadan) doğrulama — ilk kez gerçekten ölçüldü
+
+Sayaç artışı "paket havaya çıktı" demek değildir. İkinci bir radyoyla (`tools/ota_spam_check.py`, `bleak`) yapılan ölçüm:
+
+```
+baseline (spam yok)   ours=  12   uniq_addr=   2
+spam (apple_pairing)  ours= 587   uniq_addr= 193
+artış: 48.9x
+```
+
+Havada yakalanan Apple Continuity payload'ı beklendiği gibi:
+
+```
+4C 00 07 19 07 0E 20 ...   (07 = yeni cihaz, 0E20 = AirPods Pro)
+```
+
+### 3. Durum çubuğu saati `--:--` takılı kalıyordu
+
+`init_clock()` RTC'siz kartta `clock_set = false` bırakıyordu ve bu bayrağı yalnızca `restorePersistedClock()` açabiliyordu. Hiç senkronize olmamış yeni bir cihazda NVS boş olduğu için saat sonsuza kadar `--:--` kalıyordu.
+
+Çözüm: derleme zamanından (`__DATE__` / `__TIME__`) makul bir başlangıç zamanı tohumlanır, böylece saat ilk kareden itibaren gerçek bir saat gibi görünür ve ilerler. NVS'te derleme tarihinden **daha yeni** bir epoch varsa o kazanır; NTP/GPS/manüel ayar sonradan üzerine yazar.
+
+Seri doğrulama: `clock` → `Current time: 19:50:06`, `date` → `Tue, Dec 08 2026`. Ekran dökümünde saat baytları (`19 56`) görülür.
+
+### 4. nRF24 teşhisi yalan söylüyordu
+
+Eski tanı `misoLevel` için `digitalRead()`'i pin modu atanmadan çağırıyordu (Arduino "pin not attached" der ve 0 döner). Ayrıca tek başına pull-up, **modül yok** ile **sağlıklı boşta hat** arasında ayrım yapamaz; bu yüzden `misoPullup=1` "ölü hat" diye okunuyordu.
+
+Eklenen pull-down okuması ve CS/CE seviyeleriyle gerçek tablo:
+
+```
+MISO idle level (pull-up): 1
+bitbang: misoIn=1 misoPullup=1 misoPulldn=0 | ST=0x00 CFG=0x00 AW=0x00 -> wr0C/rd=0x00
+pin levels: CS(G8)=1 CE(G1)=0
+nrf_start=FAIL isChipConnected=no
+```
+
+Yorum: MISO, CS asserted iken `0x00`'a kenetli ve her iki pull ile de oynak değil → modül MISO'yu sürümüyor **ve beslemesi yok**. Klasik "GND bağlı, 3V3 bağlı değil" tablosu (iç ESD diyodu üzerinden GND'ye çekilir). Yazılım kök neden değildir.
+
+> **Donanım kontrol listesi:** `VCC` **yalnızca** `3V3` (HAT2 pin 13). `EXT_5V` (pin 3) ve `5V_IN` (pin 15) modülü yakar. `GND` = pin 1, `SCK` = pin 2 (`G5`), `MISO` = pin 4 (`G4`), `MOSI` = pin 6 (`G6`), `CSN` = pin 9 (`G8`), `CE` = pin 7 (`G1`). Modülün 2×4 başlığı ters takılmış olabilir.
+
+---
+
 ## v0.4 — BLE Spam, BLE teardown ve nRF24 (ölçülmüş)
 
 Tarih: 2026-12-08 · Cihaz: M5StickS3, COM10, MAC `14:C1:9F:D5:41:78` · Derleme: `m5stack-sticks3-evolution`
