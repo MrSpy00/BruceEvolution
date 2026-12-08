@@ -411,20 +411,41 @@ void init_clock() {
     struct timeval tv = {.tv_sec = epoch};
     settimeofday(&tv, nullptr);
 #else
+    // The M5StickS3 has no RTC chip, so nothing here can know the real date.
+    // Seed from the build timestamp instead of a hardcoded day: it is a
+    // plausible, monotonically ticking time the status bar can show, and any
+    // NTP/GPS/manual set overwrites it. Without this seed a fresh device showed
+    // "--:--" forever until the user found the manual time menu.
     struct tm timeinfo = {};
-    timeinfo.tm_year = CURRENT_YEAR - 1900;
-    timeinfo.tm_mon = 0x05;
-    timeinfo.tm_mday = 0x14;
+    const char *buildDate = __DATE__; // "Mmm dd yyyy"
+    const char *buildTime = __TIME__; // "hh:mm:ss"
+    static const char *months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    char mon[4] = {0};
+    int day = 1, year = CURRENT_YEAR, hh = 0, mm = 0, ss = 0;
+    if (sscanf(buildDate, "%3s %d %d", mon, &day, &year) == 3) {
+        for (int i = 0; i < 12; i++) {
+            if (strncmp(mon, months[i], 3) == 0) {
+                timeinfo.tm_mon = i;
+                break;
+            }
+        }
+    }
+    sscanf(buildTime, "%d:%d:%d", &hh, &mm, &ss);
+    timeinfo.tm_year = year - 1900;
+    timeinfo.tm_mday = day;
+    timeinfo.tm_hour = hh;
+    timeinfo.tm_min = mm;
+    timeinfo.tm_sec = ss;
     time_t epoch = mktime(&timeinfo);
     rtc.setTime(epoch);
     struct timeval tv = {.tv_sec = epoch};
     settimeofday(&tv, nullptr);
-    // Seaside placeholder only: the M5StickS3 has no RTC, so this date is not
-    // real until NTP or a restored value provides one. Keeping clock_set true
-    // here made the status bar print a confident, wrong clock and stopped the
-    // NTP/UTC fixes from ever looking unsynced.
-    clock_set = false;
-    restorePersistedClock(); // sets clock_set when NVS had a plausible time
+    // Shown as a real clock from the first frame; restorePersistedClock()
+    // replaces it when NVS holds a newer time, and NTP/GPS replaces it later.
+    clock_set = true;
+    updateTimeStr(rtc.getTimeStruct());
+    restorePersistedClock(); // overwrites the seed when NVS had a plausible time
 #endif
 }
 

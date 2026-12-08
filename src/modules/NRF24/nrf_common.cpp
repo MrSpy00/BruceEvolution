@@ -225,6 +225,14 @@ static void nrfProbeBitBang(
     pinMode(miso, INPUT_PULLUP);
     delay(3);
     int puIn = digitalRead(miso);
+    // Decisive test: with an internal pull-down the line must read 0 if nothing
+    // drives it. pull-up=1 AND pull-down=0 means the MISO pin is floating, i.e.
+    // the module is not driving the bus at all (no power, no GND, or CS never
+    // reaches it). A real chip holds MISO at a defined level once CS is low.
+    pinMode(miso, INPUT_PULLDOWN);
+    delay(3);
+    int pdIn = digitalRead(miso);
+    pinMode(miso, INPUT);
 
     pinMode(sck, OUTPUT);
     pinMode(mosi, OUTPUT);
@@ -268,12 +276,26 @@ static void nrfProbeBitBang(
     bbReg(0x20 | 0x00, cfg, stWr);
 
     out->printf(
-        "  bitbang: misoIn=%d misoPullup=%d | ST=0x%02X CFG=0x%02X AW=0x%02X -> wr0C/rd=0x%02X (ST=0x%02X)\r\n",
-        rawIn, puIn, stCfg, cfg, aw, cfg2, stCfg2
+        "  bitbang: misoIn=%d misoPullup=%d misoPulldn=%d | ST=0x%02X CFG=0x%02X AW=0x%02X -> wr0C/rd=0x%02X "
+        "(ST=0x%02X)\r\n",
+        rawIn, puIn, pdIn, stCfg, cfg, aw, cfg2, stCfg2
     );
     if (puIn == 0) {
-        out->println("  HINT: MISO(G4) held LOW even with pull-up (check 3V3/GND power, 2x4 pin order, or unpowered 5V adapter)");
+        out->println("  HINT: MISO(G4) held LOW even with pull-up (check 3V3/GND power, 2x4 pin order, or "
+                     "unpowered 5V adapter)");
+    } else if (pdIn == 1) {
+        out->println("  HINT: MISO(G4) held HIGH even with pull-down (a 5V level shifter or shorted line)");
     }
+    // puIn=1 / pdIn=0 is *not* proof of anything: an absent module and a healthy
+    // idle nRF24 both leave MISO high-Z. Only the register reads below can tell
+    // them apart, so do not print a conclusion from this line.
+    out->printf(
+        "  pin levels: CS(G%d)=%d CE(G%d)=%d\r\n",
+        (int)cs,
+        digitalRead(cs),
+        (int)ce,
+        digitalRead(ce)
+    );
 }
 
 void nrfDiagPrint(SerialDevice *out) {

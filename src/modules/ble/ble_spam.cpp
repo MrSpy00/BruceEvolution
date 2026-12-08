@@ -638,13 +638,16 @@ struct BleSpamAttackOption {
     const char *label;
 };
 
-// One advertising event per address. The 20 ms BLE floor is the real minimum;
-// 40 ms leaves room for the stop/start pair that performs the address change.
-#define BLE_SPAM_DEFAULT_ADV_MS 40
-#define BLE_SPAM_DEFAULT_GAP_MS 20
-// The dwell must cover at least one 20 ms advertising event; below that the host
-// is stopped before anything reaches the antenna.
-#define BLE_SPAM_MIN_ADV_MS 20
+// One advertising event per address. The BLE floor is 20 ms, but the first
+// event leaves as soon as advertising starts, so the dwell can be far shorter:
+// 5 ms per address is what upstream shipped and gives ~200 address rotations a
+// second instead of 25. The dwell must only be long enough for
+// ble_gap_adv_start() to hand the packet to the controller.
+#define BLE_SPAM_DEFAULT_ADV_MS 5
+#define BLE_SPAM_DEFAULT_GAP_MS 0
+// Below this the stop/start pair itself becomes the bottleneck and the host is
+// hammered with more teardown than it can drain.
+#define BLE_SPAM_MIN_ADV_MS 2
 
 struct BleSpamConfig {
     // adv_ms is how long one address stays on air. It must leave room for at
@@ -869,10 +872,11 @@ static BleSpamConfig bleSpamLoadConfig() {
     Preferences prefs;
     if (prefs.begin("ble_spam", false)) {
         uint8_t tx_init = prefs.getUChar("tx_init", 0);
-        // v0.4: the defaults changed (adv_ms below the 20 ms BLE floor meant no
-        // packet ever left the antenna) and the old "continuous" build stored
-        // those values in NVS, so bump the init key once to re-seed them.
-        if (tx_init < 2) {
+        // Bump this key whenever the defaults change meaningfully. Version 3 is
+        // the 5 ms dwell: version 2 devices still hold the old 40 ms adv_ms in
+        // NVS, and because that version number matched they kept loading it —
+        // which is exactly why the spam stayed slow after the fix shipped.
+        if (tx_init < 3) {
             config.adv_ms = BLE_SPAM_DEFAULT_ADV_MS;
             config.gap_ms = BLE_SPAM_DEFAULT_GAP_MS;
             config.mac_rand_mode = BLE_SPAM_MAC_EVERY_PACKET;
@@ -881,10 +885,13 @@ static BleSpamConfig bleSpamLoadConfig() {
             prefs.putUInt("gap_ms", config.gap_ms);
             prefs.putUChar("mac_rand", static_cast<uint8_t>(config.mac_rand_mode));
             prefs.putUChar("tx_power", static_cast<uint8_t>(config.tx_power));
-            prefs.putUChar("tx_init", 2);
+            prefs.putUChar("tx_init", 3);
         } else {
             config.adv_ms = bleSpamClampMs(prefs.getUInt("adv_ms", config.adv_ms), BLE_SPAM_MIN_ADV_MS);
-            config.gap_ms = bleSpamClampMs(prefs.getUInt("gap_ms", config.gap_ms));
+            // gap_ms legitimately allows 0 (back-to-back rotations). The default
+            // clamp floor of 1 silently added a millisecond to every packet after
+            // the first save, which is the difference between 200 and 167 pkt/s.
+            config.gap_ms = bleSpamClampMs(prefs.getUInt("gap_ms", config.gap_ms), 0);
             config.mac_rand_mode = bleSpamClampMacMode(prefs.getUChar("mac_rand", config.mac_rand_mode));
             config.tx_power = bleSpamClampTxPower(prefs.getUChar("tx_power", config.tx_power));
         }
@@ -899,20 +906,22 @@ static void bleSpamSaveConfig(const BleSpamConfig &config) {
     Preferences prefs;
     if (prefs.begin("ble_spam", false)) {
         prefs.putUInt("adv_ms", bleSpamClampMs(config.adv_ms, BLE_SPAM_MIN_ADV_MS));
-        prefs.putUInt("gap_ms", bleSpamClampMs(config.gap_ms));
+        prefs.putUInt("gap_ms", bleSpamClampMs(config.gap_ms, 0));
         prefs.putUChar("tx_power", static_cast<uint8_t>(config.tx_power));
         prefs.putUChar("mac_rand", static_cast<uint8_t>(config.mac_rand_mode));
-        prefs.putUChar("tx_init", 1);
+        // Must match the version bleSpamLoadConfig() compares against. Writing a
+        // stale number here made every save look like a first boot, so the next
+        // load threw the user's adv_ms/gap_ms/tx_power away and re-seeded.
+        prefs.putUChar("tx_init", 3);
         prefs.end();
     }
 #endif
 }
 
 static uint32_t bleSpamMsStep(uint32_t ms) {
-    // <= (not <) so stepping away from 20 in either direction uses step 1 —
-    // otherwise decrementing from exactly 20 used the 10-199 bracket's step
-    // (10) and jumped straight to 10, skipping 11-19, while incrementing from
-    // 19 stayed on step 1. Keeps the whole 10-20 range at increments of 1.
+    // <= (not <) so stepping up from 2 uses step 1 instead of jumping the
+    // bracket. Keeps 2..20 adjustable one millisecond at a time, which is the
+    // whole range that matters for dwell time.
     if (ms <= 20) return 1;
     if (ms < 200) return 10;
     if (ms < 1000) return 50;
@@ -1737,13 +1746,14 @@ bleSpamSendTick(BleSpamRunState &state, const BleSpamConfig &config, const BleSp
             return;
         }
 
-        // adv_ms is the DWELL time for one address; the advertising interval has
-        // to be shorter than it or the host is stopped before the first event
-        // fires. BLE's floor for a connectable/non-connectable interval is
-        // 0x20 (20 ms), so pin the interval there and let adv_ms decide how many
-        // events go out per address. The old code set interval = adv_ms, which
-        // made a 40 ms dwell race a 40 ms interval: usually zero packets on air
-        // while the UI still counted a "sent" per loop tick.
+        // adv_ms is the DWELL time for one address and the advertising interval
+        // is the BLE floor (0x20 = 20 ms). The controller emits the first
+        // advertising event as soon as ble_gap_adv_start() returns — it does not
+        // wait one interval — so a dwell well below 20 ms still puts a packet on
+        // air and the next address follows almost immediately. Upstream shipped
+        // adv_ms = 5, and that is why the original build felt fast: one packet
+        // per 5 ms instead of one per 40. Anything at or above one interval just
+        // re-sends the same address and wastes the rotation.
         const uint16_t interval625 = 0x20; // 20 ms
         pAdvertising->setMinInterval(interval625);
         pAdvertising->setMaxInterval(interval625);
@@ -2377,8 +2387,22 @@ void spamMenu() { bleSpamMenuUi(); }
 #ifdef BRUCE_EVOLUTION
 // Headless run for serial testing: proves whether advertising actually starts.
 // Usage: evo_ble_spam <apple_pairing|apple_action|apple_nyob|android|swift|samsung|beacon|random> <index> <seconds>
-void bleSpamRunHeadless(const String &attack, int deviceIndex, uint32_t seconds) {
+void bleSpamRunHeadless(const String &attack, int deviceIndex, uint32_t seconds, int advMsOverride) {
     BleSpamConfig config = bleSpamLoadConfig();
+    if (advMsOverride > 0) {
+        // OTA measurement hook: lets a test compare dwell times in one image.
+        config.adv_ms = bleSpamClampMs((uint32_t)advMsOverride, BLE_SPAM_MIN_ADV_MS);
+        config.gap_ms = 0;
+    }
+    // Print what is actually in effect so a slow run cannot be blamed on the
+    // firmware when NVS still holds an old dwell value.
+    Serial.printf(
+        "[SPAM] cfg adv_ms=%u gap_ms=%u tx=%d mac=%d\n",
+        (unsigned)config.adv_ms,
+        (unsigned)config.gap_ms,
+        (int)config.tx_power,
+        (int)config.mac_rand_mode
+    );
 
     BleSpamSelection selection;
     selection.device_index = deviceIndex;

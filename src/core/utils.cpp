@@ -167,7 +167,11 @@ void restorePersistedClock() {
     if (prefs.begin(CLOCK_PERSIST_NS, true)) { // read-only
         uint32_t epoch = prefs.getULong(CLOCK_PERSIST_KEY, 0);
         prefs.end();
-        if (epoch > 1735689600UL) { // sanity: only restore a plausible time (after 2025-01-01)
+        // A stored value wins over the build-time seed only when it is newer:
+        // the seed is the compile date, so a device that was never synced would
+        // otherwise keep jumping back to it on every boot.
+        uint32_t current = (uint32_t)rtc.getEpoch();
+        if (epoch > 1735689600UL && epoch > current) {
             rtc.setTime((unsigned long)epoch);
             clock_set = true;
             struct timeval tv = {.tv_sec = (time_t)epoch};

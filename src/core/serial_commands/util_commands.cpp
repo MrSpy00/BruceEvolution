@@ -503,7 +503,10 @@ uint32_t evoBleSpamCallback(cmd *c) {
     int seconds = cmd.getArgument("seconds").getValue().toInt();
     if (seconds <= 0) seconds = 10;
     if (seconds > 120) seconds = 120;
-    bleSpamRunHeadless(attack, index, (uint32_t)seconds);
+    // adv_ms is optional so the air-time/dwell tradeoff can be measured OTA
+    // without rebuilding: 0 keeps whatever the saved config uses.
+    int advMs = cmd.getArgument("adv_ms").getValue().toInt();
+    bleSpamRunHeadless(attack, index, (uint32_t)seconds, advMs);
     return true;
 #endif
 }
@@ -557,6 +560,7 @@ void createUtilCommands(SimpleCLI *cli) {
     evoBleSpam.addPosArg("attack", "random");
     evoBleSpam.addPosArg("index", "0");
     evoBleSpam.addPosArg("seconds", "10");
+    evoBleSpam.addPosArg("adv_ms", "0");
 #endif
 #endif
     cli->addCommand("info,!,device_info", infoCallback);

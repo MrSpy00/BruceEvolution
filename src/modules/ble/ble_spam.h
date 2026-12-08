@@ -8,7 +8,7 @@
 void spamMenu();
 
 #ifdef BRUCE_EVOLUTION
-void bleSpamRunHeadless(const String &attack, int deviceIndex, uint32_t seconds);
+void bleSpamRunHeadless(const String &attack, int deviceIndex, uint32_t seconds, int advMsOverride);
 #endif
 
 void ibeacon(
