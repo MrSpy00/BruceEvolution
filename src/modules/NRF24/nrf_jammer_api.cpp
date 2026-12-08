@@ -43,7 +43,11 @@ bool isNRF24Available() {
 #endif
             NRFradio.setAddressWidth(3);
             NRFradio.setPayloadSize(2);
+#ifdef BRUCE_EVOLUTION
+            NRFradio.setDataRate(nrf24DataRate());
+#else
             NRFradio.setDataRate(RF24_2MBPS);
+#endif
         }
         nrf24Initialized = true;
     }
@@ -139,7 +143,11 @@ void updateBLEJammer() {
             NRFradio.setChannel(ch);
             // Re-apply settings — power cycle clears radio registers
             NRFradio.setPALevel(currentPowerLevel);
+#ifdef BRUCE_EVOLUTION
+            NRFradio.setDataRate(nrf24DataRate());
+#else
             NRFradio.setDataRate(RF24_2MBPS);
+#endif
             NRFradio.setAddressWidth(3);
             NRFradio.setPayloadSize(2);
             NRFradio.startConstCarrier(currentPowerLevel, ch);

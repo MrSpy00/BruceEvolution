@@ -1,9 +1,9 @@
-# BruceEvolution v0.2 Hata Düzeltmeleri ve Optimizasyon Kaydı
+# BruceEvolution Hata Düzeltmeleri ve Optimizasyon Kaydı (v0.1 → v0.4)
 
-> **Rehberler:** [Donan?m](HARDWARE-AND-WIRING.md) ? [nRF24 ba?lant?s?](NRF24-WIRING.md) ? [Kontrol ve men?ler](CONTROLS-AND-MENUS.md) ? [Derleme/Flash/Kurtarma](BUILD-FLASH-RECOVERY.md) ? [Hata kayd?](BUGS-AND-OPTIMIZATIONS.md) ? [Kar??la?t?rma](COMPARISON.md) ? [Launcher katalo?u](LAUNCHER-CATALOG.md)
+> **Rehberler:** [Donanım](HARDWARE-AND-WIRING.md) · [nRF24 bağlantısı](NRF24-WIRING.md) · [Kontrol ve menüler](CONTROLS-AND-MENUS.md) · [Derleme/Flash/Kurtarma](BUILD-FLASH-RECOVERY.md) · [Hata kaydı](BUGS-AND-OPTIMIZATIONS.md) · [Karşılaştırma](COMPARISON.md) · [Launcher kataloğu](LAUNCHER-CATALOG.md)
 
 
-Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.2** sürümüne geçerken M5StickS3 (`ESP32-S3-PICO-1-N8R8`) üzerinde tespit edilen ve kök nedenleriyle çözülen tüm donanım, bellek, kilitlenme ve kullanıcı arayüzü hatalarını kayıt altına alır.
+Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.4** sürümüne geçerken M5StickS3 (`ESP32-S3-PICO-1-N8R8`) üzerinde tespit edilen ve kök nedenleriyle çözülen tüm donanım, bellek, kilitlenme ve kullanıcı arayüzü hatalarını kayıt altına alır.
 
 ### English summary
 
@@ -13,6 +13,74 @@ Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.2** sürümüne g
 - Each section documents the symptom, root cause, fix and on-device verification; section 3.1 is the full sweep and section 4 the final build table.
 
 ---
+
+---
+
+## v0.4 — BLE Spam, BLE teardown ve nRF24 (ölçülmüş)
+
+Tarih: 2026-12-08 · Cihaz: M5StickS3, COM10, MAC `14:C1:9F:D5:41:78` · Derleme: `m5stack-sticks3-evolution`
+
+### 1. BLE Spam "hiç çalışmıyor" — kök nedenler
+
+| # | Belirti | Kök neden | Düzeltme |
+| :-- | :--- | :--- | :--- |
+| 1 | UI paket sayıyor, telefonda popup yok | `setMinInterval` dwell'e eşit (40 ms/40 ms). Host tek advertising event tamamlanmadan `stop()` ediliyordu | Aralık BLE tabanına sabit (`0x20` = 20 ms); dwell event sayısını belirler |
+| 2 | İlk paket gerçek MAC ile gidiyor | Init yalnızca `esp_iface_mac_addr_set()` çağırıyordu; NimBLE random adresi ve `own-addr-type` set edilmiyordu | Tek yardımcı `bleSpamSetMac()`: `ble_hs_id_set_rnd` + `setOwnAddrType(RANDOM)` |
+| 3 | Adres `ble_hs_id_set_rnd()` tarafından reddediliyor | Random-static bitleri little-endian adresin yanlış ucunda (`addr_le[0]`); ayrıca `generateRandomMac()` IEEE U/L bitini set ediyordu | Bitler `addr_le[5]`'e (MSB) taşındı; U/L biti kaldırıldı, yerine `(mac[0] & 0x3F) \| 0xC0` |
+| 4 | iBeacon sonrası tüm BLE bozuk | `esp_iface_mac_addr_set()` çipin RAM MAC tablosunu yazıyor; controller bunu init'te okuyor, tüm oturumlar rastgele MAC ile açılıyordu | iBeacon aynı kapsamlı yardımcıyı kullanıyor; reddedilen `start()` için sahte "beaconing" yok |
+| 5 | "already advertising" paket sayılıyordu | `isAdvertising()` true iken `start()` atlanıyor ama sayaç artıyordu | `stop()` + sonraki tick'te temiz `start()`; sayaç yalnızca başarılı start'ta artar |
+| 6 | Payload/start hatasında döngü kilitleniyor | Hata yolunda `next_send_ms` ilerlemiyordu, her 1 ms'de NimBLE host'a tekrar gidiliyordu | Her hata yolu zamanlayıcıyı `adv_ms + gap_ms` kadar ilerletir |
+| 7 | `.pio` eski değerleri hatırlıyor | NVS'te 5 ms adv_ms kalmıştı | `tx_init < 2` iken varsayılanlar bir kez yeniden yazılır |
+
+**Cihazda doğrulama** (`evo_ble_spam <tip> 0 3`, 8 tip):
+
+```
+apple_pairing    sent=  50 fails=0 mac=F5:C8:A0:01:39:4B
+apple_action     sent=  50 fails=0 mac=D4:DC:E7:B0:CC:82
+apple_nyob       sent=  50 fails=0 mac=D2:7A:FC:C6:A3:D3
+android          sent=  50 fails=0 mac=D8:7D:B6:3E:44:44
+swift            sent=  50 fails=0 mac=F9:CF:17:E5:E7:71
+samsung          sent=  50 fails=0 mac=C9:2B:BC:02:29:54
+beacon           sent=  50 fails=0 mac=CA:FF:FC:94:31:6E
+random           sent=  50 fails=0 mac=C8:6E:8F:E7:26:89
+```
+
+Her MAC'in üst 2 biti `11` (geçerli static-random), hepsi birbirinden farklı, hiç reddedilen `start()` yok. Sonrasında `evo_ble_scan 6` çalışıyor ve GATT isim çözümleme örneği: `name=iPhone model=iPhone14,5 vendor=Apple Inc.`
+
+### 2. BLE çökme ve sahte başarı düzeltmeleri
+
+- **`executeRapidConnection()` use-after-free:** 20 turluk döngüde `deinitBLE(true)` çağırılıyor, ardından çağıranın azat edilmiş client'ına ait `pChar` kullanılıyordu. Artık her tur kendi bağlantısında KBP characteristic'ini yeniden keşfeder ve başarı yalnızca write kabul edilirse raporlanır.
+- **`jamAndConnect()` use-after-free:** `pClient` kaydediliyor, `executeSilent()` stack'i deinit ediyor, sonra `pClient->disconnect()` çağırılıyordu. Sonda kapatma kaldırıldı; probe bağlantısı exploit'ten önce kapatılıyor.
+- **`cleanupAllClients()`:** host yok olduktan sonra ölü pointer'lara `disconnect()`/`deleteClient()` çağırıyordu. Artık `NimBLEDevice::isInitialized()` false ise liste sadece temizlenir.
+- **`deinitBLE()` erken çıkışı:** liste temizlenmeden dönüyordu; bayat pointer'lar sonraki oturuma taşınıyordu. Erken çıkışta da `activeClients.clear()`.
+- **`stopBLEStack()`:** global `pBLEScan` dangling kalıyordu; sonraki `ble_scan()` ölü nesneye dokunuyordu. Artık null'lanıyor.
+- **"… and more devices" satırı:** boş `std::function` ile oluşturuluyordu; seçilince `std::bad_function_call` ile cihaz abort ediyordu. No-op lambda.
+- **Boot Protocol injection:** HID servisi yokken ve `writeValue()` sonucu yok sayılırken "successful" yazıyordu. Artık yazılabilir characteristic ve kabul edilen write zorunlu; aksi halde "Connected, no writable HID report".
+- **iBeacon `start()`:** dönüş değeri yok sayılıyordu; host reddetse bile ekran "Press any key to STOP" diyordu. Artık hata gösterip stack'i temizliyor.
+
+### 3. nRF24 — ölçüm ve yazılım düzeltmeleri
+
+**Kök neden donanım.** `evo_nrf diag` çıktısı:
+
+```
+NRF24 pins: SCK=5 MISO=4 MOSI=6 CS=8 CE=1
+HAT2 EXT_5V: OFF (nRF24 must be powered from 3V3 pin 13)
+MISO idle level (pull-up): 1
+bitbang: misoIn=1 misoPullup=1 | ST=0xFF CFG=0xFF AW=0xFF -> wr0C/rd=0xFF
+nrf_start=FAIL isChipConnected=no isPVariant=n/a
+```
+
+Eski tanı `misoLevel=0` yazıyordu çünkü `digitalRead()` pin modu atanmadan çağrılıyordu (Arduino "pin not attached" der ve 0 döner) — kanıt değildi. Şimdi gerçek ölçüm: pull-up ile hat **1**'de, ama tüm registerlar `0xFF` → modül SPI'ye cevap vermiyor (besleme/kablaj/2×4 başlık yönü).
+
+| Belirti | Kök neden | Düzeltme |
+| :--- | :--- | :--- |
+| GPS/BadUSB nRF24 menüsünden sonra ölü | Sibling-CS parkı PN532 CS'yi (`G43`) çıkış yapıyordu; bu pin UART TX | UART rx/tx pinleri park listesinden atlanır |
+| No-capacitor modunda brownout | MouseJack ve JS yolları `RF24_PA_MAX`'ı zorluyordu | `nrf24PowerLevel()` kullanılır; yeni `nrf24DataRate()` 250 kbps'e düşebilir |
+| Spectrum sonrası PA sıcak | Tarama sonunda CE HIGH bırakılıyordu | Çıkışta CE LOW |
+| Pin doğrulama hiç çalışmıyor | `validateSpiPins(SPIPins value)` değerle alıyordu | `SPIPins &value` |
+| Teşhis EXT_5V'yi açıyordu | HAT2 boost hattı 5 V; nRF24 3.3 V | Teşhis sadece **raporlar**, asla değiştirmez |
+
+> **Donanım uyarısı:** nRF24 `VCC` **yalnızca** `3V3` (HAT2 pin 13). `EXT_5V` (pin 3) ve `5V_IN` (pin 15) modülü yakar. Kablolama: `GND`=1, `3V3`=13, `SCK`=2 (`G5`), `MISO`=4 (`G4`), `MOSI`=6 (`G6`), `CSN`=9 (`G8`), `CE`=7 (`G1`).
 
 ## 1. Upstream `dev` Dalından Alınan Temel Düzeltmeler
 

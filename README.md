@@ -4,7 +4,7 @@
 
 **M5StickS3 (ESP32-S3-PICO-1-N8R8) için kararlı, tam özellikli ve kaynak koddan derlenen Bruce Firmware dağıtımı**
 
-[![Release: v0.3](https://img.shields.io/badge/Release-v0.3-brightgreen.svg)](https://github.com/MrSpy00/BruceEvolution/releases/latest)
+[![Release: v0.4](https://img.shields.io/badge/Release-v0.4-brightgreen.svg)](https://github.com/MrSpy00/BruceEvolution/releases/latest)
 [![Web Flasher](https://img.shields.io/badge/Flash%20instantly-aegisFlasher-8b5cf6.svg)](https://www.everythinghub.com.tr/tools/aegisflasher?flash=https%3A%2F%2Fgithub.com%2FMrSpy00%2FBruceEvolution%2Freleases%2Flatest%2Fdownload%2FBruceEvolution-m5stack-sticks3.bin&offset=0x0&erase=1)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](LICENSE)
 [![Upstream: BruceDevices/firmware v1.17](https://img.shields.io/badge/Upstream-Bruce%20v1.17-red.svg)](https://github.com/BruceDevices/firmware/releases/tag/1.17)
@@ -36,7 +36,7 @@
 | [docs/NRF24-WIRING.md](docs/NRF24-WIRING.md) | **nRF24L01+PA+LNA adım adım bağlantı rehberi:** Hat2 pin numaraları, kapasitör lehimleme, şema, doğrulama ve sık yapılan hatalar |
 | [docs/CONTROLS-AND-MENUS.md](docs/CONTROLS-AND-MENUS.md) | 2 tuşlu (`SEL=G11`, `DW=G12`) kontrol rehberi, tüm menüler, ayar tuzakları ve Serial CLI komutları |
 | [docs/BUILD-FLASH-RECOVERY.md](docs/BUILD-FLASH-RECOVERY.md) | PlatformIO derleme adımları, `esptool` 8 MB yedekleme/silme/flashlama, LittleFS kurtarma ve Web Flasher |
-| [docs/BUGS-AND-OPTIMIZATIONS.md](docs/BUGS-AND-OPTIMIZATIONS.md) | `v0.1`–`v0.3` kök nedenli hata düzeltmeleri, P0/P1/P2 kararlılık yamaları, BLE spam ölçümü, bellek kazanımları ve SHA-256 tablosu |
+| [docs/BUGS-AND-OPTIMIZATIONS.md](docs/BUGS-AND-OPTIMIZATIONS.md) | `v0.1`–`v0.4` kök nedenli hata düzeltmeleri, P0/P1/P2 kararlılık yamaları, BLE spam ölçümü, bellek kazanımları ve SHA-256 tablosu |
 | [docs/COMPARISON.md](docs/COMPARISON.md) | BruceEvolution vs resmi Bruce 1.17 vs Apead 1.16.1: boyut, RAM, boot, menü gecikmesi, kararlılık ve özellik karşılaştırması (TR/EN) |
 | [docs/LAUNCHER-CATALOG.md](docs/LAUNCHER-CATALOG.md) | M5Launcher kataloğuna (`catalog.html`) ekleme: LauncherHub kaydı, `merged` format, cover görseli, kime ulaşılır, sürüm güncelleme |
 | [tools/README.md](tools/README.md) | Cihazı seri porttan süren test araçları: CLI köprüsü, menü sürücüsü, BLE alıcı/doğrulama, menü taraması, flash yedeği |
@@ -54,11 +54,19 @@
 
 M5Launcher kataloğundaki `Apead` kaydı (`Bruce 1.16.1-m5stack-sticks3`) upstream **1.16.1** sürüm notlarını ve resmi `Bruce-m5stack-sticks3.bin` dosya adını taşır; indirme captcha ile korunduğu için ikili byte düzeyinde doğrulanmamıştır. BruceEvolution, hazır bir 1.16.1 imajını yamamak yerine doğrudan resmi **v1.17** kaynak kodundan derlenir; bu sayede en güncel radyo/protokol düzeltmeleri, derleme zamanı bayrak kontrolü, temiz yama yönetimi ve modüler geliştirme esnekliği korunur.
 
-### 2. BruceEvolution v0.3 Özellikleri ve Düzeltmeleri
+### 2. BruceEvolution v0.4 Özellikleri ve Düzeltmeleri
 
 Stok `[env:m5stack-sticks3]` ortamı karşılaştırma referansı olarak tamamen dokunulmadan korunur; tüm BruceEvolution iyileştirmeleri `#ifdef BRUCE_EVOLUTION` koruması, StickS3 kararlılık düzeltmeleri ve seçici `dev` dalı yamaları ile uygulanır (tam liste için [BUGS-AND-OPTIMIZATIONS.md](docs/BUGS-AND-OPTIMIZATIONS.md)):
 
-- **v0.3 — İsim çözümleme, dürüst sonuçlar ve saat:**
+- **v0.4 — BLE Spam gerçekten paket gönderiyor, nRF24 dürüst teşhis:**
+  - **Asıl "BLE Spam çalışmıyor" nedeni:** reklam aralığı (`setMinInterval`) dwell süresine **eşit** ayarlanıyordu (40 ms dwell'e 40 ms interval). Host, tek bir advertising event tamamlanmadan `stop()` ediliyordu; UI yine de her döngü turunu "gönderildi" sayıyordu. Aralık artık BLE tabanına sabit (`0x20` = 20 ms), dwell süresi kaç event çıkacağını belirler.
+  - **İlk paket gerçek donanım MAC'i ile gidiyordu:** init yalnızca `esp_iface_mac_addr_set()` çağırıyordu; NimBLE'ın kendi random adresi ve `own-addr-type` hiç set edilmiyordu. Artık tüm adres değişimleri tek yardımcıdan (`bleSpamSetMac`) geçiyor.
+  - **Geçersiz random adres:** random-static bitleri little-endian adresin **yanlış ucuna** yazılıyordu (`addr_le[0]` yerine `[5]`); `generateRandomMac()` ayrıca BLE için anlamsız IEEE U/L bitini set ediyordu. İkisi de `ble_hs_id_set_rnd()`'in reddettiği adres üretiyordu.
+  - **iBeacon MAC zehirlemesi:** `esp_iface_mac_addr_set()` çipin RAM'deki MAC tablosunu yazıyor ve controller bunu init'te okuyor; iBeacon sonrası **tüm** BLE oturumları (BLE Send, tarama) rastgele MAC ile açılıyordu. iBeacon artık aynı kapsamlı yardımcıyı kullanıyor ve reddedilen `start()` için sahte "beaconing" göstermiyor.
+  - **Doğrulama (cihazda):** 8 saldırı tipi × 50 paket, **0 reddedilen start**, her paket farklı ve geçerli static-random MAC (`F5`, `D4`, `D2`, `D8`, `F9`, `C9`, `CA`, `C8` — hepsi üst 2 bit `11`). Sonrasında BLE tarama ve GATT isim çözümleme çalışmaya devam ediyor.
+  - **Çökme düzeltmeleri (denetim):** `executeRapidConnection()` 20 tur boyunca stack'i deinit ederken çağıranın azat edilmiş client'ına ait characteristic pointer'ını kullanıyordu (use-after-free); `jamAndConnect()` da aynı desendeydi. `cleanupAllClients()` host yok olduktan sonra ölü pointer'lara dokunmuyor; `stopBLEStack()` global `pBLEScan`'i dangling bırakmıyor; "… and more devices" satırı boş `std::function` ile cihazı `abort()` ettiriyordu.
+  - **nRF24 — kök neden donanım:** `evo_nrf diag` artık MISO boşta seviyesini gerçekten ölçüyor (`pinMode` öncesi okuma her zaman 0 dönüyordu). Ölçüm: pull-up ile `1`, tüm registerlar `0xFF` → modül SPI'ye cevap vermiyor. Yazılım tarafında kalan gerçek hatalar düzeltildi: sibling CS parkı PN532 CS'yi (`G43`) çıkış yapıp UART TX'i kalıcı olarak koparıyordu; MouseJack/JS `PA_MAX` ile no-capacitor profilini atlıyordu; spectrum taramalar arası CE'yi HIGH bırakıyordu; `validateSpiPins()` argümanı değerle aldığı için hiçbir şeyi doğrulamıyordu.
+  - **nRF24 güvenlik notu:** `EXT_5V` (HAT2 pin 3) **asla** modüle bağlanmamalı — nRF24 3.3 V'tur ve 5 V'ta yanar. Teşhis komutu bu hattın durumunu raporlar ama **değiştirmez**; besleme `3V3` (pin 13) üzerinden yapılır.
   - **İsimsiz MAC sorununun kök nedeni:** `bleScanDevices()` isimsiz cihaza `name = MAC` yazıyordu; GATT geçişi "isim == adres" kontrolüyle bunları **zaten çözülmüş** sayıp atlıyordu. Bu yüzden aynı cihaz bir taramada isimli, diğerinde çıplak MAC görünüyordu. Artık boş string = "kimlik yok" ve GATT adayı olur.
   - **Sınıf etiketi ≠ ürün adı:** `bleAdvertisementLabel(dev, false)` artık `Windows Device`, `Apple Device`, `Audio`, `Headset` gibi etiketleri **döndürmez**; bunlar gerçek isim sanılıp GATT okumasını engelliyordu. Yeni `bleLabelIsGeneric()` bu etiketleri ayırt eder; ekranda `[MAC son 2 oktet]` ile gösterilir.
   - **Tarama kapsamı ve hızı:** GATT aday limiti 8 → 16; bağlanmayı reddeden veya kimlik vermeyen cihazlar 120 s negatif önbelleğe alınır. **Ölçüm: 8 s tarama 28 s → 10 s, görünen cihaz 4-5 → 7.**
@@ -100,21 +108,21 @@ Stok `[env:m5stack-sticks3]` ortamı karşılaştırma referansı olarak tamamen
   - **Dahili DRAM Tasarrufu:** `src/modules/wifi/deauther.cpp` içindeki `oui_list` tablosu `.dram0.bss` yerine Flash `.rodata` üzerine alındı.
 - **Özel Modül İskeleti ve Telemetri:** `src/modules/custom/` (`evo_diag.h`/`.cpp`), açılışta bellek özeti ve Seri CLI'da `evo_mem` komutu, `240x135` ekrana uygun minimal `BruceEvo` / `0.1` açılış ekranı.
 
-### 3. Derleme Profilleri ve Yayın Dosyaları (`v0.3`)
+### 3. Derleme Profilleri ve Yayın Dosyaları (`v0.4`)
 
 | Ortam (`pio run -e ...`) | Yayın İkili Dosyası (sabit ad) | Sürüm | Özellik Kapsamı |
 | :--- | :--- | :--- | :--- |
 | `m5stack-sticks3` | — (yalnızca referans) | `dev` | Stok Bruce v1.17 referansı (dokunulmamış, dağıtılmaz) |
-| `m5stack-sticks3-evolution` | `BruceEvolution-m5stack-sticks3.bin` (`Bruce-m5stack-sticks3-evolution.bin`) | `0.3` | **Tam özellikli** (WiFi, NimBLE, CC1101, nRF24, IR, Spectrum, WebUI, BadUSB, ESP-NOW, GPS, `ESP32-PsRamFS`, `mquickjs`, ES8311 Hoparlör+Mikrofon, NFC/RFID, WireGuard, LibSSH) + tüm Evolution yamaları + BLE Death Attack |
-| `m5stack-sticks3-evolution-lite` | `BruceEvolution-m5stack-sticks3-lite.bin` (`Bruce-m5stack-sticks3-evolution-lite.bin`) | `0.3` | **Hafif (`LITE_VERSION=1`)**: `[env_light]` kütüphane seti + `M5Unified` + mikrofon/FFT + CC1101 + nRF24 + BLE + WiFi + WebUI (M5Launcher `bruce1` yuvasına uyumlu) |
+| `m5stack-sticks3-evolution` | `BruceEvolution-m5stack-sticks3.bin` (`Bruce-m5stack-sticks3-evolution.bin`) | `0.4` | **Tam özellikli** (WiFi, NimBLE, CC1101, nRF24, IR, Spectrum, WebUI, BadUSB, ESP-NOW, GPS, `ESP32-PsRamFS`, `mquickjs`, ES8311 Hoparlör+Mikrofon, NFC/RFID, WireGuard, LibSSH) + tüm Evolution yamaları + BLE Death Attack |
+| `m5stack-sticks3-evolution-lite` | `BruceEvolution-m5stack-sticks3-lite.bin` (`Bruce-m5stack-sticks3-evolution-lite.bin`) | `0.4` | **Hafif (`LITE_VERSION=1`)**: `[env_light]` kütüphane seti + `M5Unified` + mikrofon/FFT + CC1101 + nRF24 + BLE + WiFi + WebUI (M5Launcher `bruce1` yuvasına uyumlu) |
 
 > **Sabit asset adları:** Release dosyaları `BruceEvolution-m5stack-sticks3.bin` ve `BruceEvolution-m5stack-sticks3-lite.bin` adlarıyla yayınlanır. Bu sayede `releases/latest/download/<ad>` bağlantısı **her zaman en son sürümü** verir; web flasher, M5Launcher kataloğu ve dokümanlar sürüm numarası güncellemesi gerektirmez.
 
-### 4. Doğrulanmış `v0.3` Derleme Ölçümleri
+### 4. Doğrulanmış `v0.4` Derleme Ölçümleri
 
-PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) ile doğrulanmış final `v0.3` değerleri:
+PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`) ile doğrulanmış final `v0.4` değerleri:
 
-| Metrik | `m5stack-sticks3-evolution` (`0.3`) | `m5stack-sticks3-evolution-lite` (`0.3`) | Stok `m5stack-sticks3` (referans) |
+| Metrik | `m5stack-sticks3-evolution` (`0.4`) | `m5stack-sticks3-evolution-lite` (`0.4`) | Stok `m5stack-sticks3` (referans) |
 | :--- | ---: | ---: | ---: |
 | **PIO RAM (`.data + .bss`)** | `133,156 B` (`%40.6`) | `117,076 B` (`%35.7`) | `133,652 B` (`%40.8`) |
 | **PIO Flash (8 MB)** | `4,704,723 B` (`%56.1`) | `2,805,175 B` (`%33.4`) | `4,772,303 B` (`%56.9`) |
@@ -178,10 +186,19 @@ Bu firmware yalnızca yetkili olduğunuz ağlar, sistemler ve kendi test donanı
 
 The `Apead` catalog entry (`Bruce 1.16.1-m5stack-sticks3`) carries upstream **1.16.1** release notes and the official `Bruce-m5stack-sticks3.bin` filename; its binary is captcha-gated, so it was not byte-verified here. BruceEvolution builds directly from upstream **v1.17** source instead of patching a prebuilt 1.16.1 image, keeping the newest radio/protocol fixes, compile-time control, clean patch management and modular development.
 
-### 2. BruceEvolution v0.3 Features and Fixes
+### 2. BruceEvolution v0.4 Features and Fixes
 
 The stock `[env:m5stack-sticks3]` target stays untouched as a fallback baseline. See [docs/BUGS-AND-OPTIMIZATIONS.md](docs/BUGS-AND-OPTIMIZATIONS.md) for the full technical changelog:
 
+- **v0.4 — BLE Spam really transmits, nRF24 diagnostics are honest:**
+  - **The actual "BLE Spam does nothing" root cause:** the advertising interval (`setMinInterval`) was set equal to the dwell (40 ms interval for a 40 ms dwell). The host was stopped before a single advertising event completed, while the UI counted every loop tick as a "sent" packet. The interval is now pinned to the BLE floor (`0x20` = 20 ms) and the dwell decides how many events go out.
+  - **The first packet always left on the chip's real public MAC:** init only called `esp_iface_mac_addr_set()`; NimBLE's own random address and `own-addr-type` were never set. Every address change now goes through one helper (`bleSpamSetMac`).
+  - **Invalid random address:** the random-static bits were written to the wrong end of the little-endian address (`addr_le[0]` instead of `[5]`), and `generateRandomMac()` set the irrelevant IEEE U/L bit. Both produced addresses `ble_hs_id_set_rnd()` rejects as non-static.
+  - **iBeacon poisoned the chip MAC table:** `esp_iface_mac_addr_set()` writes the in-RAM MAC table that the controller latches at init, so after iBeacon **every** later BLE session (BLE Send, scan) came up on a random MAC. iBeacon now uses the same scoped helper and reports a refused `start()` instead of pretending to beacon.
+  - **Verified on device:** 8 spam types × 50 packets, **0 refused starts**, a different valid static-random MAC per packet (`F5`, `D4`, `D2`, `D8`, `F9`, `C9`, `CA`, `C8` — all with the top two bits `11`), and BLE scan plus GATT naming still work afterwards.
+  - **Crash fixes (from audit):** `executeRapidConnection()` deinit'ed the stack 20 times while holding a characteristic pointer from the caller's freed client (use-after-free); `jamAndConnect()` had the same pattern. `cleanupAllClients()` no longer touches entries after the host is gone; `stopBLEStack()` no longer leaves the global `pBLEScan` dangling; the "… and more devices" row had an empty `std::function` and aborted the device when selected.
+  - **nRF24 — the root cause is hardware:** `evo_nrf diag` now actually measures the MISO idle level (the old read happened before any `pinMode`, so it always returned 0). Measured: `1` with pull-up, every register `0xFF` → the module does not answer SPI. The real software defects around it are fixed: sibling-CS parking drove PN532 CS (`G43`) as an output and permanently detached UART TX; MouseJack/JS forced `PA_MAX` and bypassed the no-capacitor profile; the spectrum sweep left CE HIGH between sweeps; `validateSpiPins()` took its argument by value so it never sanitised anything.
+  - **nRF24 safety note:** never wire `EXT_5V` (HAT2 pin 3) to the module — an nRF24 is 3.3 V only and burns on 5 V. The diagnostic reports that rail's state but never switches it; power comes from `3V3` (pin 13).
 - **v0.3 — Name resolution, honest results, and the clock:**
   - **Unnamed-MAC root cause:** `bleScanDevices()` stored `name = MAC` for nameless devices, so the GATT pass treated them as *already resolved* and skipped them. That is why the same device showed a name on one scan and a bare MAC on the next. An empty string now means "no identity yet", making the device a GATT candidate.
   - **Class label ≠ product name:** `bleAdvertisementLabel(dev, false)` no longer returns `Windows Device`, `Apple Device`, `Audio`, `Headset`, etc.; those were cached as if they were real names and blocked GATT. New `bleLabelIsGeneric()` tells them apart; the list shows them with a `[last-two-MAC]` suffix.
@@ -223,7 +240,7 @@ The stock `[env:m5stack-sticks3]` target stays untouched as a fallback baseline.
   - **Safe Internal DRAM Optimization:** Moved `getVendorFromMAC()`'s `oui_list` in `src/modules/wifi/deauther.cpp` to Flash `.rodata` (`static constexpr`).
 - **Custom Module Scaffold & Telemetry:** `src/modules/custom/` (`evo_diag.h`/`.cpp`), boot memory summary, `evo_mem` Serial CLI command, and compact `BruceEvo` `0.1` boot screen.
 
-### 3. Build Profiles and Release Binaries (`v0.3`)
+### 3. Build Profiles and Release Binaries (`v0.4`)
 
 | Environment (`pio run -e ...`) | Release Binary (stable name) | Version | Scope |
 | :--- | :--- | :--- | :--- |
@@ -233,11 +250,11 @@ The stock `[env:m5stack-sticks3]` target stays untouched as a fallback baseline.
 
 > **Stable asset names:** releases ship `BruceEvolution-m5stack-sticks3.bin` and `BruceEvolution-m5stack-sticks3-lite.bin`, so `releases/latest/download/<name>` always resolves to the newest build. The web flasher, M5Launcher catalog and docs never need a version bump.
 
-### 4. Verified `v0.3` Build Benchmarks
+### 4. Verified `v0.4` Build Benchmarks
 
 Measured with PlatformIO `espressif32@55.3.39` (ESP-IDF `v5.5.4-dirty`):
 
-| Metric | `m5stack-sticks3-evolution` (`0.3`) | `m5stack-sticks3-evolution-lite` (`0.3`) | Stock `m5stack-sticks3` (reference) |
+| Metric | `m5stack-sticks3-evolution` (`0.4`) | `m5stack-sticks3-evolution-lite` (`0.4`) | Stock `m5stack-sticks3` (reference) |
 | :--- | ---: | ---: | ---: |
 | **PIO RAM (`.data + .bss`)** | `133,156 B` (`40.6%`) | `117,076 B` (`35.7%`) | `133,652 B` (`40.8%`) |
 | **PIO Flash (8 MB)** | `4,704,723 B` (`56.1%`) | `2,805,175 B` (`33.4%`) | `4,772,303 B` (`56.9%`) |

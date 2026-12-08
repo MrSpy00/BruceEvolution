@@ -237,24 +237,31 @@ evo_ble_death sweep 10
 evo_nrf diag
 ```
 
-> **`evo_nrf diag` nasıl okunur?**
-> - `bitbang: misoIn=0 misoPullup=0`: `G4 (MISO)` pini harici olarak toprağa/LOW'a çekiliyor demektir (3.3 V besleme ulaşmıyor, 2×4 sırası ters bağlanmış ya da modül arızalı). **Bu ölçüm 3 ms pull-up beklemesiyle yapılır**, yani hat kapasitesi/uzun kablo bu sonucu yanıltmaz.
-> - `bitbang: misoIn=0 misoPullup=1`: Hat boşta (floating); `CSN=G8`, `SCK=G5` veya `MISO=G4` jumper teması gevşek.
+> **`evo_nrf diag` nasıl okunur?** (v0.4'dan itibaren şu satırları da basar)
+> - `HAT2 EXT_5V: OFF`: nRF24'ün beslenmesi gereken hat **`3V3` (pin 13)**, `EXT_5V` (pin 3) değil. Teşhis bu hattın durumunu **sadece raporlar, asla açmaz** — 5 V modülü yakar.
+> - `MISO idle level (pull-up): 1`: `G4` gerçekten ölçülür (eski sürüm `digitalRead()`'i pin modu atamadan çağırdığı için her zaman `0` yazıyordu, kanıt değildi). `0` = hat toprağa çekili; `1` = hat boşta.
+> - `bitbang: misoIn=0 misoPullup=0`: `G4 (MISO)` harici olarak LOW'a çekili (3.3 V ulaşmıyor, 2×4 sırası ters ya da modül arızalı). 3 ms pull-up beklemesiyle ölçülür.
+> - `bitbang: misoIn=1 misoPullup=1` **ama** `STATUS=0xFF CFG=0xFF`: hat sağlıklı, fakat **modül SPI'ye hiç cevap vermiyor**. Bu, besleme yok / GND kopuk / CSN temas etmiyor demektir — yazılım sorunu değil.
 > - `raw@2000kHz STATUS=0x0E ... nrf_start=OK isChipConnected=yes`: Donanım ve 2 MHz SPI bağlantısı doğrulandı.
 > - `isPVariant=n/a`: yalnızca `isChipConnected=no` iken görünür. Ölü MISO hattında iki FEATURE okuması da `0x00` dönüp eşit olduğu için eskiden yanlışlıkla `yes` yazıyordu; artık modül yanıt vermiyorsa varyant iddia edilmez.
 
-### Ölçülmüş referans sonuç (modül bağlı, kapasitör yok)
+### Ölçülmüş referans sonuç (v0.4, modül bağlı, kapasitör yok)
 
 ```text
-bitbang: misoIn=0 misoPullup=0 | ST=0x00 CFG=0x00 AW=0x00 -> wr0C/rd=0x00 (ST=0x00)
-raw@2000kHz STATUS=0x00 CONFIG=0x00 EN_AA=0x00 SETUP_AW=0x00 RF_SETUP=0x00
+NRF24 pins: SCK=5 MISO=4 MOSI=6 CS=8 CE=1
+HAT2 EXT_5V: OFF (nRF24 must be powered from 3V3 pin 13)
+MISO idle level (pull-up): 1
+bitbang: misoIn=1 misoPullup=1 | ST=0xFF CFG=0xFF AW=0xFF -> wr0C/rd=0xFF (ST=0xFF)
+raw@2000kHz STATUS=0xFF CONFIG=0xFF EN_AA=0xFF SETUP_AW=0xFF RF_SETUP=0xFF
 nrf_start=FAIL isChipConnected=no isPVariant=n/a
 ```
 
-Bu çıktı **yazılım sorunu değildir**: tüm registerlar `0x00` ve MISO 3 ms pull-up ile bile LOW
-kalıyor. Sırasıyla kontrol et: `3V3` gerçekten geliyor mu (pin 13), `GND` ortak mı (pin 1),
-modülün 2×4 pin sırası ters mi takıldı, ve PA+LNA modülü beslemesiz mi kaldı. Modül başka bir
-kartla da doğrulanmalı.
+Okunuşu: **MISO hattı sağlıklı** (pull-up ile `1`), ama modül hiçbir registera cevap vermiyor
+(`0xFF` = hat boşta okunuyor). Bu **yazılım sorunu değildir** — modül ya beslenmiyor ya da SPI hattı
+ona ulaşmıyor. Sırasıyla kontrol et: `3V3` gerçekten geliyor mu (pin **13**), `GND` ortak mı (pin **1**),
+`CSN=G8` (pin **9**) ve `SCK=G5` (pin **2**) jumperları oturmuş mu, modülün 2×4 pin sırası ters mi
+takıldı. Eski sürüm burada `misoPullup=0` yazıyordu; o değer pin modu atanmadan yapılan bir
+`digitalRead()`'den geliyordu ve kanıt sayılmamalıydı.
 
 ### Donanım seviyesinde
 
