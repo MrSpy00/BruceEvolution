@@ -2507,7 +2507,11 @@ bool MultiConnectionAttack::advertisingSpamSingle(NimBLEAddress target) {
     pAdvertising->setName("Bruce-Spammer");
     pAdvertising->addServiceUUID(NimBLEUUID("12345678-1234-5678-1234-567812345678"));
 
-    pAdvertising->start(0);
+    if (!pAdvertising->start(0)) {
+        // Advertising refused: a bare "success" here would report a spam that
+        // never reached the air.
+        return false;
+    }
     bleSuiteDelayEsc(100);
     pAdvertising->stop();
     return true;
@@ -3063,14 +3067,15 @@ bool DoSAttackServiceClass::advertisingSpam(NimBLEAddress target) {
 
     while (millis() - startTime < SPAM_DURATION) {
         if (check(EscPress)) break;
-        pAdvertising->start(0);
+        // Only count a cycle the host actually accepted.
+        bool started = pAdvertising->start(0);
         if (bleSuiteDelayEsc(100)) {
             pAdvertising->stop();
             break;
         }
         pAdvertising->stop();
         if (bleSuiteDelayEsc(50)) break;
-        spamCount++;
+        if (started) spamCount++;
         if (spamCount % 10 == 0)
             showAttackProgress(
                 String("Spammed " + String(spamCount) + " advertisements").c_str(), TFT_YELLOW
