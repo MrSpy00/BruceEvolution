@@ -18,6 +18,7 @@
 #include "modules/wifi/scan_hosts.h"
 #include "modules/wifi/sniffer.h"
 #include "modules/wifi/wifi_atks.h"
+#include "modules/wifi/wifi_toolkit.h"
 
 #ifndef LITE_VERSION
 #include "modules/pwnagotchi/pwnagotchi.h"
@@ -68,6 +69,7 @@ void WifiMenu::optionsMenu() {
         localOptions.push_back({"Evil Portal", [=]() { EvilPortal(); }});
         localOptions.push_back({"NetCut", [=]() { netcutMenu(); }});
 #ifndef LITE_VERSION
+        localOptions.push_back({"WiFi Toolkit", wifiToolkitMenu});
         localOptions.push_back({"Listen TCP", listenTcpPort});
         localOptions.push_back({"Client TCP", clientTCP});
         localOptions.push_back({"SOCKS4 Proxy", []() { socks4Proxy(1080); }});

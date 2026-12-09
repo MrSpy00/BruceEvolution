@@ -240,9 +240,17 @@ bool macCompare(const uint8_t *mac1, const uint8_t *mac2) {
 int getWiFiBand(int channel) {
     if (channel >= 1 && channel <= 14) return 0;
     else if (channel >= 36 && channel <= 165) return 1;
-    else if (channel >= 1 && channel <= 233) return 2;
+    // 6 GHz starts at channel 1 in the Wi-Fi 6E numbering, so it can only be
+    // told apart from 2.4 GHz by frequency. Never treat 2.4 GHz as 6 GHz.
+    else if (channel > 165 && channel <= 233) return 2;
     return 0;
 }
+
+// The ESP32-S3 radio is 2.4 GHz only. Advertising a 5/6 GHz channel would just
+// fail silently: esp_wifi_set_channel() returns ESP_ERR_INVALID_ARG and the
+// frames go out on whatever channel the radio was already on. Say so instead of
+// printing "5GHz mode used" while nothing transmits.
+bool wifiBandSupported(int channel) { return getWiFiBand(channel) == 0; }
 
 void cacheSameSSIDAPs() {
     sameSSID_APs.clear();
@@ -382,12 +390,24 @@ bool initializeDeauthMode(int channel, WiFiState &savedState) {
     return true;
 }
 
+// Counts rejected transmissions so a silent driver failure cannot look like a
+// working attack. esp_wifi_80211_tx() refuses frames when the radio is not on
+// the target channel or the interface is down.
+static uint32_t deauth_tx_fail = 0;
+static uint32_t deauth_tx_ok = 0;
+
 void sendDeauthFrames(const uint8_t *frame, int size) {
     for (int i = 0; i < 3; i++) {
-        wifiRawTx(WIFI_IF_AP, frame, size);
+        if (wifiRawTx(WIFI_IF_AP, frame, size) == ESP_OK) deauth_tx_ok++;
+        else deauth_tx_fail++;
         vTaskDelay(pdMS_TO_TICKS(1));
     }
 }
+
+uint32_t deauthTxFailures() { return deauth_tx_fail; }
+uint32_t deauthTxAccepted() { return deauth_tx_ok; }
+void deauthTxReset() { deauth_tx_fail = 0; deauth_tx_ok = 0; }
+bool deauthTxWorking() { return deauth_tx_ok > 0 && deauth_tx_fail * 4 < deauth_tx_ok; }
 
 void sendDeauthToAP(APInfo &ap, const uint8_t *targetMAC, int &total_frames) {
     uint8_t deauth_ap_to_sta[26];
@@ -417,6 +437,7 @@ void stationDeauth(Host host, const uint8_t *apBssidIn) {
     WiFiState savedState = saveWiFiState();
     bool wasConnected = savedState.was_connected;
     displayTextLine("Preparing..");
+    deauthTxReset();
 
     uint8_t hostMAC[6];
     stringToMAC(host.mac.c_str(), hostMAC);
@@ -458,6 +479,13 @@ void stationDeauth(Host host, const uint8_t *apBssidIn) {
 
     if (channel == 0) {
         displayError("Could not find target AP", true);
+        return;
+    }
+
+    // Refuse instead of pretending: a 5/6 GHz target cannot be reached by this
+    // radio, and esp_wifi_80211_tx() would just fail on every frame.
+    if (!wifiBandSupported(channel)) {
+        displayError("5/6 GHz target: this radio is 2.4 GHz only", true);
         return;
     }
 
@@ -745,10 +773,13 @@ void stationDeauth(Host host, const uint8_t *apBssidIn) {
 
     tft.fillRect(0, tftHeight - 60, tftWidth, 60, TFT_BLACK);
     padprintln("Attack stopped.");
-    padprintln("Frames sent: " + String(total_frames));
+    padprintln("Frames built: " + String(total_frames));
     padprintln("Bursts: " + String(burst_counter));
-    if (is_5ghz) { padprintln("5GHz/6GHz mode used"); }
-    if (has_multiple_bands) { padprintln("Multi-band attack used"); }
+    padprintln(
+        "TX accepted: " + String(deauthTxAccepted()) + " rejected: " + String(deauthTxFailures())
+    );
+    padprintln(deauthTxWorking() ? "Driver accepted the frames" : "Radio rejected most frames");
+    if (has_multiple_bands) { padprintln("Mesh: " + String(sameSSID_APs.size()) + " APs"); }
 
     if (wasConnected) {
         padprintln("Restoring WiFi...");
@@ -762,6 +793,11 @@ void runDeauthAll(uint8_t *targetMAC, int channel) {
     int band = getWiFiBand(channel);
     cacheSameSSIDAPs();
     bool useMultipleAPs = sameSSID_APs.size() > 1;
+
+    if (!wifiBandSupported(channel)) {
+        displayError("5/6 GHz target: this radio is 2.4 GHz only", true);
+        return;
+    }
 
     if (!initializeDeauthMode(channel, savedState)) {
         restoreWiFiState(savedState);
@@ -777,6 +813,8 @@ void runDeauthAll(uint8_t *targetMAC, int channel) {
     if (useMultipleAPs) { padprintln("Mesh: " + String(sameSSID_APs.size()) + " APs"); }
     padprintln("");
     padprintln("Press BACK to STOP.");
+
+    deauthTxReset();
 
     SelPress = false;
     EscPress = false;
@@ -859,7 +897,13 @@ void runDeauthAll(uint8_t *targetMAC, int channel) {
     delay(500);
     tft.fillRect(0, tftHeight - 60, tftWidth, 60, TFT_BLACK);
     padprintln("Attack stopped.");
-    padprintln("Frames sent: " + String(total_frames));
+    padprintln("Frames built: " + String(total_frames));
+    // The accepted/rejected split is what actually leaves the chip; the loop
+    // counter above includes frames the driver may have refused.
+    padprintln(
+        "TX accepted: " + String(deauthTxAccepted()) + " rejected: " + String(deauthTxFailures())
+    );
+    padprintln(deauthTxWorking() ? "Driver accepted the frames" : "Radio rejected most frames");
 
     if (savedState.was_connected) {
         padprintln("Restoring WiFi...");
@@ -915,8 +959,10 @@ void deauthAllByChannel() {
     drawMainBorderWithTitle("Select Channel");
 
     options.clear();
+    // Only channels this radio can actually transmit on. The old list offered
+    // 5 GHz labels that could never have worked, because the S3 is 2.4 GHz only.
     for (int ch = 1; ch <= 14; ch++) {
-        String band = (ch >= 1 && ch <= 11) ? "2.4GHz" : (ch >= 36 ? "5GHz" : "2.4GHz");
+        String band = (ch <= 13) ? "2.4GHz" : "ch14";
         String optionText = "Channel " + String(ch) + " (" + band + ")";
         options.push_back({optionText.c_str(), [=]() {
                                uint8_t broadcast_mac[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
@@ -1048,7 +1094,10 @@ void runDeauthTargetList(const std::vector<Host> &targets, uint8_t *targetMAC, i
     delay(500);
     tft.fillRect(0, tftHeight - 60, tftWidth, 60, TFT_BLACK);
     padprintln("Attack stopped.");
-    padprintln("Frames sent: " + String(total_frames));
+    padprintln("Frames built: " + String(total_frames));
+    padprintln(
+        "TX accepted: " + String(deauthTxAccepted()) + " rejected: " + String(deauthTxFailures())
+    );
 
     if (savedState.was_connected) {
         padprintln("Restoring WiFi...");

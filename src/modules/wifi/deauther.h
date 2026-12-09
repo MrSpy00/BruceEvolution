@@ -44,5 +44,23 @@ void clientSnifferCallback(void *buf, wifi_promiscuous_pkt_type_t type);
 
 // Channel detection - shared with wifi_atks
 int getAPChannel(const uint8_t *target_bssid, bool *found = nullptr);
+// False when the target channel is outside the 2.4 GHz radio this chip has.
+bool wifiBandSupported(int channel);
+
+// Real transmission accounting: esp_wifi_80211_tx() rejects frames when the
+// radio is not on the target channel, so a counter that ignores the return
+// value reports a healthy attack while nothing leaves the chip.
+uint32_t deauthTxFailures();
+uint32_t deauthTxAccepted();
+void deauthTxReset();
+bool deauthTxWorking();
+
+// Headless deauth used by the serial proof command.
+bool initializeDeauthMode(int channel, WiFiState &savedState);
+void buildOptimizedDeauthFrame(
+    uint8_t *frame, const uint8_t *dest, const uint8_t *src, const uint8_t *bssid, uint8_t reason,
+    bool is_disassoc
+);
+void sendDeauthFrames(const uint8_t *frame, int size);
 
 #endif

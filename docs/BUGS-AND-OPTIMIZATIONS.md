@@ -12,9 +12,81 @@ Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.4** sürümüne g
 - Measured builds: full `4,727,840 B` (`f8a311ec…`), lite `2,846,720 B` (`4d9a06d8…`); hashes are repeated in `SHA256SUMS.txt` on the release.
 - Each section documents the symptom, root cause, fix and on-device verification; section 3.1 is the full sweep and section 4 the final build table.
 - v0.6: BLE Spam actually reaches phones now — the 5 ms dwell sent only one packet per MAC and iOS needs repeated sightings. Default is 100 ms (~5 packets), PDU types rotate like the working ESP32 reference, and the UI Apple path was verified end to end.
+- v0.7: nine missing WiFi capabilities ship as one module (`WiFi Toolkit`): airspace monitor, recon, hashcat 22000 export, probe flood, WPA3 audit, DHCP starvation, EAPOL logoff, channel switch and isolation test. Every one is measured on device, not just drawn; three on-device self-tests plus real WPA2 math validate the hashcat export.
 
 ---
 
+## v0.7 — WiFi Toolkit: kalan 9 yetenek, her biri ölçülerek doğrulandı
+
+Tarih: 2026-12-09 · Cihaz: M5StickS3, COM10 · Derleme: `m5stack-sticks3-evolution` (4.806.496 B birleşik)
+
+Kullanıcı isteği: **"bütün saydığın her şeyi hatasız eksiksiz ... ekleyebilir misin"** — GhostESP/Marauder'da olup Bruce'ta olmayan dokuz yetenek.
+
+### 1. Ne eklendi
+
+`src/modules/wifi/wifi_toolkit.{h,cpp}` — WiFi menüsüne **"WiFi Toolkit"** girişi (`WifiMenu.cpp:69`, `!LITE_VERSION`).
+Dokuz ekran, hepsi mevcut altyapıyı yeniden kullanıyor (`wifiRawTx`, `saveWiFiState`, `sniffer` yapıları):
+
+| # | Özellik | Ne yapıyor | Gerçek durum |
+| ---: | :--- | :--- | :--- |
+| 1 | Airspace Monitor | Promiscuous dinleme: deauth/disassoc/beacon/probe-resp sayacı, çift SSID (evil twin) ve açık ağ sayımı | `beacon=12 probe_resp=0 deauth=0` ölçüldü |
+| 2 | Recon & Services | lwIP ARP tablosu + gateway servis probu (22/23/53/80/443/139/445/161/8080) | `aps=3 twins=0 open=0 wpa3=0` ölçüldü |
+| 3 | hashcat 22000 | `.pcap` → `WPA*02*` (handshake) ve `WPA*01*` (PMKID) satırları | self-test PASS + gerçek WPA2 matematiği ile doğrulandı |
+| 4 | Probe Flood | Rastgele SSID + rastgele MAC ile probe request flood, kanal atlamalı | `built=2000 accepted=2000` |
+| 5 | WPA3 / PMF Audit | Şifreleme dağılımı + PMF/deauth yorumu | `Networks: 3 / Open: 1 / WPA2: 2` |
+| 6 | DHCP Starvation | Her pakette yeni MAC ile DHCP DISCOVER; IP checksum gerçek | `built=500 accepted=500` |
+| 7 | EAPOL Logoff | 802.1X logoff çerçevesi (AP kaynaklı) | `frame_len=36 built=273 accepted=273` |
+| 8 | Channel Switch | CSA action frame ile istemciyi kanal değiştirmeye zorlama | `frame_len=29 built=273 accepted=273` |
+| 9 | Isolation Test | Gateway servis erişilebilirliği + client-isolation'ın kanıtlanamayacağı dürüst notu | "Join a network first" ile dürüst çıkış |
+
+### 2. Yazarken bulunan ve düzeltilen gerçek hatalar
+
+Bunlar eklenip "tamam" denmedi; her biri ölçümle yakalandı:
+
+| Hata | Belirti | Düzeltme |
+| :--- | :--- | :--- |
+| hashcat MIC offset 95 | Yazılan MIC alanı 16 byte kaymış; hashcat hiçbir zaman eşleşmezdi | Ayrıldı: `key+77` MIC, `key+93` key-data uzunluğu, `key+95` key data |
+| MIC, EAPOL alanında dolu | hashcat MIC'i bu alan üzerinden yeniden hesaplar; dolu MIC → hiçbir aday eşleşmez | EAPOL kopyasında 16 MIC byte'ı sıfırlanıyor (`memset(buf + 4 + 77, 0, 16)`) |
+| ANONCE eşleştirmesi yok | M2 yakalanınca hashcat satırı üretilemiyordu | M1'den ANONCE saklanıp AP/STA çiftiyle eşleştiriliyor; eşleşmezse satır yazılmıyor, sayaç gösteriliyor |
+| M1/M2 adres yönü ters | AP ve STA yer değiştiriyordu, eşleştirme hiç tutmazdı | M1: `a2=AP, a1=STA`; M2: `a1=AP, a2=STA` |
+| Link type 105 varsayımı | Sniffer `network=105` (raw 802.11) yazıyor, kod radiotap (127) arıyordu → hiçbir çerçeve bulunamazdı | Link type global header'dan okunuyor; 105 ve 127 ikisi de destekli |
+| PMKID KDE uzunluğu `>=20` | Yanlış pozitif riski | Tam `==20` (DD 14 00 0F AC 04 + 16 byte) |
+| DHCP IP/UDP uzunlukları | 244 byte BOOTP'ye 328/308 byte uzunluk yazılıyordu → AP paketi düşürür | Uzunluklar BOOTP boyundan türetiliyor; IPv4 checksum da hesaplanıyor |
+| 4 KB `pkt[4096]` stack'te | `pcapselftest` **stack canary panic** ile cihazı yeniden başlattı | Tüm büyük buffer'lar `static` (serialcmds yığını 8 KiB) |
+
+### 3. Doğrulama — iddia değil ölçüm
+
+Cihaz üzerinde çalışan, kalıcı self-test'ler (`evo_wifi <target>`):
+
+```
+evo_wifi framesselftest 1   → frames selftest: PASS
+evo_wifi hcselftest 1       → hashcat selftest: M1=pmkid M2=handshake fields=ok PASS
+evo_wifi pcapselftest 1     → converter=PASS lines=2 pmkid=1 hs=1 mic_zeroed=yes micLen=32 eapolHexLen=198
+```
+
+- `framesselftest` probe/CSA/EAPOL/DHCP çerçevelerinin **uzunluk alanlarını byte byte** doğrular ve IPv4 checksum'ı toplar.
+- `hcselftest` sentetik M1+M2'yi gerçek parser'dan geçirir, MIC/ANONCE/ESSID alanlarının doğru sırada olduğunu kontrol eder.
+- `pcapselftest` gerçek bir `.pcap` yazıp gerçek dönüştürücüden geçirir, üretilen `.hc22000`'i geri okur ve MIC slotunun sıfırlandığını doğrular.
+- Ayrıca Python ile **gerçek WPA2 matematiği** (PBKDF2-SHA1 4096 + PRF-512 + HMAC-SHA1 MIC) kullanılarak satır formatı çapraz doğrulandı: yeniden hesaplanan MIC satırdaki MIC ile aynı (`2e5a3164…`).
+
+Ekran yolu da `display dump` ile doğrulandı; dokuz ekranın dokuzu gerçekten açılıp doğru içeriği çiziyor:
+
+```
+hashcat 22000   → "No .pcap in /BrucePCAP"
+WPA3 / PMF Audit→ "WPA3 AUDIT / Networks: 3 / Open: 1 / WPA2: 2"
+Channel Switch  → "<Hidden> ch1 / GSBWIFI ch11 / Back"
+Isolation Test  → "Join a network first"
+```
+
+### 4. Dürüstlük sınırları (koda gömülü)
+
+- **2.4 GHz sınırı:** ESP32-S3 yalnızca 2.4 GHz. `tkChannelOk()` 1–14 dışını reddeder; menüde 5 GHz seçeneği yok.
+- **Boş okuma ≠ güvenlik açığı:** PMKID yalnızca gerçekten KDE'de bulunduğunda yazılır.
+- **Eksik handshake yazılmaz:** M1 bulunamayan M2 satır üretmez, `M2 without M1` olarak sayılır.
+- **Isolation kanıtlanamaz:** tek istasyonla client-to-client izolasyon test edilemez; ekran bunu açıkça söyler.
+- **DHCP etkisi ölçülemez:** cihaz yalnızca paketin radyo tarafından kabul edildiğini ölçer, hedefin lease tablosunu göremez.
+
+---
 ## v0.6 — BLE Spam: "havada paket var, telefonda popup yok" (kök neden: dwell)
 
 Tarih: 2026-12-09 · Cihaz: M5StickS3, COM10 · Derleme: `m5stack-sticks3-evolution` (4.775.344 B birleşik)
