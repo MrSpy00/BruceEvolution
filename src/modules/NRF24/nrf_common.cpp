@@ -274,6 +274,10 @@ static void nrfProbeBitBang(
     bbReg(0x20 | 0x00, 0x0C, stWr);
     uint8_t cfg2 = bbReg(0x00, 0xFF, stCfg2);
     bbReg(0x20 | 0x00, cfg, stWr);
+    // Leave the module deselected and in standby after the probe.
+    digitalWrite(cs, HIGH);
+    digitalWrite(ce, LOW);
+    delayMicroseconds(5);
 
     out->printf(
         "  bitbang: misoIn=%d misoPullup=%d misoPulldn=%d | ST=0x%02X CFG=0x%02X AW=0x%02X -> wr0C/rd=0x%02X "
@@ -285,16 +289,15 @@ static void nrfProbeBitBang(
                      "unpowered 5V adapter)");
     } else if (pdIn == 1) {
         out->println("  HINT: MISO(G4) held HIGH even with pull-down (a 5V level shifter or shorted line)");
+    } else if (cfg == 0x00 && cfg2 == 0x00) {
+        out->println("  HINT: MISO floats (pull-up=1, pull-down=0) and every register reads 0x00.");
+        out->println("        The module is not driving the bus: measure 3.3 V at module VCC/GND,");
+        out->println("        check the MISO jumper, and confirm the 2x4 header is not shifted one pin.");
     }
-    // puIn=1 / pdIn=0 is *not* proof of anything: an absent module and a healthy
-    // idle nRF24 both leave MISO high-Z. Only the register reads below can tell
-    // them apart, so do not print a conclusion from this line.
+    // puIn=1 / pdIn=0 alone is not proof: an absent module and a healthy idle
+    // nRF24 both leave MISO high-Z. The register reads above are the tiebreaker.
     out->printf(
-        "  pin levels: CS(G%d)=%d CE(G%d)=%d\r\n",
-        (int)cs,
-        digitalRead(cs),
-        (int)ce,
-        digitalRead(ce)
+        "  pin drive: CS(G%d)=HIGH CE(G%d)=LOW (module deselected, standby)\r\n", (int)cs, (int)ce
     );
 }
 
@@ -307,6 +310,15 @@ void nrfDiagPrint(SerialDevice *out) {
         (int)bruceConfigPins.NRF24_bus.mosi,
         (int)bruceConfigPins.NRF24_bus.cs,
         (int)bruceConfigPins.NRF24_bus.io0
+    );
+    out->println("  wire: VCC->3V3 (Hat2 pin 13)  GND->GND");
+    out->printf(
+        "        CE->G%d  CSN->G%d  SCK->G%d  MOSI->G%d  MISO->G%d  IRQ->unused\r\n",
+        (int)bruceConfigPins.NRF24_bus.io0,
+        (int)bruceConfigPins.NRF24_bus.cs,
+        (int)bruceConfigPins.NRF24_bus.sck,
+        (int)bruceConfigPins.NRF24_bus.mosi,
+        (int)bruceConfigPins.NRF24_bus.miso
     );
 #if defined(ARDUINO_M5STICK_S3)
     // Report the HAT2 rail but never switch it: nRF24 VCC belongs on pin 13
