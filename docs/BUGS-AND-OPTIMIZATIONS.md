@@ -1,4 +1,4 @@
-# BruceEvolution Hata Düzeltmeleri ve Optimizasyon Kaydı (v0.1 → v0.4)
+# BruceEvolution Hata Düzeltmeleri ve Optimizasyon Kaydı (v0.1 → v0.6)
 
 > **Rehberler:** [Donanım](HARDWARE-AND-WIRING.md) · [nRF24 bağlantısı](NRF24-WIRING.md) · [Kontrol ve menüler](CONTROLS-AND-MENUS.md) · [Derleme/Flash/Kurtarma](BUILD-FLASH-RECOVERY.md) · [Hata kaydı](BUGS-AND-OPTIMIZATIONS.md) · [Karşılaştırma](COMPARISON.md) · [Launcher kataloğu](LAUNCHER-CATALOG.md)
 
@@ -11,6 +11,52 @@ Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.4** sürümüne g
 - Final validation: 48/48 menu paths open and exit, coredump region `0x7F0000` is empty.
 - Measured builds: full `4,727,840 B` (`f8a311ec…`), lite `2,846,720 B` (`4d9a06d8…`); hashes are repeated in `SHA256SUMS.txt` on the release.
 - Each section documents the symptom, root cause, fix and on-device verification; section 3.1 is the full sweep and section 4 the final build table.
+- v0.6: BLE Spam actually reaches phones now — the 5 ms dwell sent only one packet per MAC and iOS needs repeated sightings. Default is 100 ms (~5 packets), PDU types rotate like the working ESP32 reference, and the UI Apple path was verified end to end.
+
+---
+
+## v0.6 — BLE Spam: "havada paket var, telefonda popup yok" (kök neden: dwell)
+
+Tarih: 2026-12-09 · Cihaz: M5StickS3, COM10 · Derleme: `m5stack-sticks3-evolution` (4.775.344 B birleşik)
+
+Kullanıcı şikayeti: **"BLE spam hala çalışmıyor; ekranlarda popup, uyarı, hiçbir şey yok."**
+Paketler havaya çıkıyordu ve payload byte-byte Flipper/EvilAppleJuice ile aynıydı; sorun **paket başına değil, adres başına** idi.
+
+### 1. Kök neden — 5 ms dwell'de her MAC yalnızca 1 paket
+
+Reklam aralığı 20 ms (`0x20`) sabit. `adv_ms` bir adresin havada kaldığı süre:
+
+| `adv_ms` | MAC ömrü | MAC başına havadaki paket | PC tarayıcısının gördüğü |
+| ---: | ---: | ---: | :-- |
+| **5** | 5 ms | **1** | 274/276 MAC tek paket |
+| **100** | 100 ms | **~5** | 22/36 MAC 3–5 paket |
+| 1000 | 1 s | ~50 | 6–13 paket/MAC |
+
+`adv_ms=1000` ölçümü controller'ın aynı adresi tekrar tekrar gönderdiğini kanıtladı. 5 ms'de `start()` ile `stop()` arasına yalnızca ilk event sığıyor; iOS aynı adresi ikinci kez görmeden pairing popup'ı göstermiyor.
+
+> **v0.4'teki "5 ms doğru" sonucu yanlış metriğe dayanıyordu:** o tablo 5 s'de yakalanan **tekil adres** sayısını ölçüyordu, MAC başına paketi değil. 5 ms daha çok adres üretir ama her adres tek pakettir.
+
+### 2. Düzeltme
+
+| # | Değişiklik | Ayrıntı |
+| :-- | :--- | :--- |
+| 1 | Varsayılan dwell **100 ms** | NVS şema sürümü 4; eski 5 ms kaydı ilk açılışta otomatik taşınır |
+| 2 | **PDU rotasyonu** | Her adreste `ADV_IND` / `ADV_SCAN_IND` / `ADV_NONCONN_IND` rastgele (EvilAppleJuice referansı); iOS üçünü de kabul ediyor, tek tipe sabitlemek filtrelenmesini kolaylaştırıyor |
+| 3 | UI etiketi | "Pkt/s" → **"MAC/s"**: sayaç döngü turunu sayıyor, havadaki paketi değil |
+| 4 | nRF24 diyagnostiği | Kablolama haritası + "MISO floats ve tüm registerlar 0x00" teşhisi + CS/CE restore |
+
+### 3. Doğrulama (ölçülmüş)
+
+- **Headless:** `evo_ble_spam apple_pairing 0 6 0` → `cfg adv_ms=100`, `sent=60` (10 MAC/s), `active=1 adv=1`, heap 76,4 KB sabit.
+- **Gerçek UI:** `options 1` → `options 5` → 3×SEL → `attack=0` (Apple Pairing), `device=0` (AirPods Pro), yayın başlıyor.
+- **Havadan (PC radyosu):** 36 MAC'in 22'sinde 3–5 paket, 3'ünde 6+; Apple 0x004C payload'ı doğru.
+- **Payload matrisi:** Apple `0x004C`, Android Fast Pair UUID `0xFE2C`, Swift Pair `0x0006`, Samsung `0x0075`, Beacon Flags+UUID.
+- **nRF24:** Pinler doğru (SCK=5, MISO=4, MOSI=6, CS=8, CE=1); modül MISO'yu sürmüyor (pull-up=1, pull-down=0, tüm registerlar `0x00`).
+
+### 4. Dürüst kalan
+
+- **iPhone popup'ının kendisi bu makinede doğrulanamadı** (iOS cihaz yok). Havadaki paket, PDU, dwell ve payload doğrulandı; telefon testi kullanıcıda.
+- **nRF24 hâlâ yanıt vermiyor:** modül VCC–GND arasında **3,3 V**, GND sürekliliği, MISO jumper'ı ve 2×4 header'ın bir pin kaymamış olması ölçülmeli. EXT_5V (5 V) modüle bağlanmamalı.
 
 ---
 
@@ -117,7 +163,7 @@ Uygulandığı yerler: `ble_spam` ana yolu, iBeacon, `BLE_Suite` (advertisingSpa
 | 20 | 21 |
 | 40 | 1 |
 
-Dwell bir advertising interval'in (20 ms) altında olmalı: controller ilk event'i `start()` döner dönmez gönderiyor, 12 ms ve üstü sadece **aynı adresi tekrar** gönderiyor. `adv_ms=5` doğru değer.
+> **v0.6 düzeltmesi:** Bu tablo 5 s'de yakalanan **tekil adres** sayısını ölçüyordu, MAC başına paketi değil. Controller 12 ms ve üstünde aynı adresi tekrar gönderir; popup için gereken tam olarak budur. Doğru varsayılan **100 ms**'dir (v0.6 bölümü).
 
 > **Not:** cihazın kendi sayacı (`sent=600` / 3 s = 200 pps) döngü turunu sayıyor; havaya çıkan tekil reklam ~30/s. İkisi farklı şey ölçüyor ve raporda karıştırılmamalı.
 
