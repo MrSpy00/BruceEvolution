@@ -62,7 +62,12 @@ CVE iddiası yalnızca payload kabul edilirse yazılır.
 ### 4. Doğrulama durumu (dürüst)
 
 - **Derleme:** `pio run -e m5stack-sticks3-evolution` → **SUCCESS**, 131 s; yeni uyarı yok (mevcut M5GFX ODR / ESP8266Audio uyarıları aynı).
-- **Cihaz:** v0.4 imajı yazıldı ve hash doğrulandı, ancak cihaz `boot:0x0 (DOWNLOAD(USB/UART0))` durumunda kaldı (StickS3'te GPIO0 PMIC'e bağlı; USB-JTAG oturumu sonrası latch kalabiliyor). Bu yüzden yeni etiketlerin ekran/seri doğrulaması **yapılmadı**; güç döngüsü sonrası `info` + HFP/FastPair menü testi gerekiyor.
+- **Cihaz:** yeni birleşik imaj `0x0`'a yazıldı, hash doğrulandı; güç döngüsü sonrası cihaz açıldı.
+  - `info`: `BruceEvo-0.4`, MAC `14:C1:9F:D5:41:78`, M5StickS3 — seri CLI çalışıyor.
+  - `free`: heap 134.327 B boş, PSRAM 8.384.524 B boş.
+  - `evo_ble_scan 8`: 7 cihaz, isim çözümleme ve GATT kimliği çalışıyor (`QCY H4-APP`); tarama sonrası heap 133.979 B (tek koşuda sızıntı sinyali yok).
+  - `evo_nrf diag`: MISO pull-up ile 1, ama `misoIn=0`, tüm registerlar `0x00` (2 MHz ve 500 kHz) → modül hâlâ yanıt vermiyor; bu **kablolama/besleme** işi (3V3 pin 13).
+  - Yeni dürüstlük etiketlerinin ekran görsel doğrulaması yapılmadı (metin değişikliği; HFP/FastPair hedefi olmadan menüden okunamaz).
 
 ---
 
