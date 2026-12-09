@@ -216,6 +216,24 @@ static void nrfProbeRawSpi(SerialDevice *out, SPIClass *spi, gpio_num_t cs, uint
 static void nrfProbeBitBang(
     SerialDevice *out, gpio_num_t sck, gpio_num_t miso, gpio_num_t mosi, gpio_num_t cs, gpio_num_t ce
 ) {
+    // Loopback first: drive MOSI and read it back on MISO with the module
+    // deselected. A jumper between MOSI and MISO (or a module that shorts them)
+    // proves the header pins actually reach the breadboard. No loopback is the
+    // normal result on a healthy module, so it is reported, not required.
+    pinMode(mosi, OUTPUT);
+    pinMode(miso, INPUT);
+    pinMode(cs, OUTPUT);
+    digitalWrite(cs, HIGH); // nothing on the bus may drive MISO
+    int loopHi = 0, loopLo = 0;
+    for (int i = 0; i < 8; i++) {
+        digitalWrite(mosi, HIGH);
+        delayMicroseconds(50);
+        loopHi += digitalRead(miso) ? 1 : 0;
+        digitalWrite(mosi, LOW);
+        delayMicroseconds(50);
+        loopLo += digitalRead(miso) ? 1 : 0;
+    }
+
     pinMode(miso, INPUT);
     delayMicroseconds(20);
     int rawIn = digitalRead(miso);
@@ -284,6 +302,12 @@ static void nrfProbeBitBang(
         "(ST=0x%02X)\r\n",
         rawIn, puIn, pdIn, stCfg, cfg, aw, cfg2, stCfg2
     );
+    out->printf(
+        "  loopback MOSI->MISO: high=%d/8 low=%d/8 %s\r\n",
+        loopHi,
+        loopLo,
+        (loopHi == 8 && loopLo == 0) ? "(MOSI/MISO shorted or jumpered)" : "(open, expected)"
+    );
     if (puIn == 0) {
         out->println("  HINT: MISO(G4) held LOW even with pull-up (check 3V3/GND power, 2x4 pin order, or "
                      "unpowered 5V adapter)");
@@ -291,8 +315,12 @@ static void nrfProbeBitBang(
         out->println("  HINT: MISO(G4) held HIGH even with pull-down (a 5V level shifter or shorted line)");
     } else if (cfg == 0x00 && cfg2 == 0x00) {
         out->println("  HINT: MISO floats (pull-up=1, pull-down=0) and every register reads 0x00.");
-        out->println("        The module is not driving the bus: measure 3.3 V at module VCC/GND,");
-        out->println("        check the MISO jumper, and confirm the 2x4 header is not shifted one pin.");
+        out->println("        The module is not driving the bus. Check in this order:");
+        out->println("        1) 3.3 V between module VCC and GND while the module is plugged in");
+        out->println("        2) GND continuity module->board (not just the same rail name)");
+        out->println("        3) the MISO jumper: module MISO must reach G4 with no break");
+        out->println("        4) 2x4 header position: a one-pin shift powers the wrong pin");
+        out->println("        5) module alone: 3V3->VCC/GND->GND, no other wires, rerun diag");
     }
     // puIn=1 / pdIn=0 alone is not proof: an absent module and a healthy idle
     // nRF24 both leave MISO high-Z. The register reads above are the tiebreaker.
