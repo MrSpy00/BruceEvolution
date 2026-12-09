@@ -14,6 +14,58 @@ Bu belge, stok **Bruce v1.17** tabanından **BruceEvolution v0.4** sürümüne g
 
 ---
 
+## v0.5 dürüstlük denetimi — "çağrı döndü" ≠ "etki oldu" (derleme doğrulandı)
+
+Tarih: 2026-12-09 · Cihaz: M5StickS3, COM10 · Derleme: `m5stack-sticks3-evolution` (4.774.704 B birleşik, RAM %40,6, Flash %56,1)
+
+Kapsam: BLE Suite'te `showAttackResult(true, ...)` ve `BLEConnected = true` yollarının tamamı.
+Kural: ekrandaki her "success" cümlesi, ölçülen bir olguya bağlanır; ölçülemeyen şey
+`EXPOSED`, `LINK LOST`, `NOT PROVEN` olarak yazılır.
+
+### 1. HFP: servis varlığı CVE kanıtı gibi raporlanıyordu
+
+`testCVE202536911()` fonksiyonunun kendi yorumu "servis varlığı = maruziyet, kanıt değil"
+diyordu, ama 8 çağrı noktası ekranda `VULNERABLE` / `ATTACK SUCCESS` yazıyordu.
+
+| Yer | Eski | Yeni |
+| :-- | :--- | :--- |
+| `HFP_Exploit::executeHFPAttackChain` | "Device vulnerable!", "CVE-2025-36911", "HFP access achieved" | "HFP service exposed", "CVE-2025-36911: NOT PROVEN", "service presence only" |
+| `runHFPVulnerabilityTest` | `CVE-2025-36911: VULNERABLE / SAFE` | `HFP service: EXPOSED / NOT FOUND`, `CVE: not tested` |
+| `runHFPAttackChain` | "HFP attack chain successful!" | "HFP connection established" |
+| `runUniversalChain` | "ATTACK SUCCESS" (servis varsa) | "EXPOSURE ONLY" / "PAYLOAD WRITTEN" (yalnızca HID yazımı kabul edilirse) |
+| `runQuickTest` | "VULNERABLE DEVICE" / "SAFE" | "HFP EXPOSED" / "POSSIBLE CRASH" / "NO SIGNAL" |
+
+Bağlantı kurulduysa bu **ölçülmüş** bir olgudur ve "connection established" olarak kalır;
+CVE iddiası yalnızca payload kabul edilirse yazılır.
+
+### 2. Diğer overclaim'ler
+
+| # | Yer | Sorun | Düzeltme |
+| :-- | :--- | :--- | :--- |
+| 1 | `FastPairExploitEngine::testVulnerability` ekranı | "Crashed on oversized write: YES" — bağ kopması çökme kanıtı değil | "Link lost after big write: YES" |
+| 2 | `HIDExploitEngine::testHIDVulnerability` | Servis+yazılabilirlik = "HID Vulnerable: YES" | "HID service writable: YES" |
+| 3 | `injectKeystrokes` | "Forced HID keystrokes sent!" | "N/3 HID reports written" (gerçek yazım sayısı) |
+| 4 | Ducky yolları | "executed / injected" | "Script sent, writes accepted" / "failed partway" |
+| 5 | `VulnerabilityScanner` | WhisperPair sonucu "FastPair Buffer Overflow: VULNERABLE" | "WhisperPair payload: ACCEPTED / REJECTED" |
+| 6 | `setConnectionParams` yolu | "Parameter attack successful!" (sadece bağlantı kabulü) | "Connection accepted with params" |
+| 7 | `runFastPairHIDChain` | "FastPair vulnerable!" | "FastPair link lost" / "No FastPair crash signal" |
+| 8 | HFP→HID pivot | "chain successful!" | "HFP->HID: writes accepted" |
+
+### 3. Zaten doğru olanlar (değiştirilmedi)
+
+- `ble_common.cpp`: `BLEConnected = true` yalnızca `getAdvertising()->start()` başarılıysa; ret yolunda `displayError` + `return`.
+- WhisperPair: `testForVulnerability` yalnızca okunabilir characteristic kaybolursa true; "Crash is possible, not proven" ekranı korunuyor.
+- `bruteForcePIN`: `secureConnection()` eşleşmesi olmadan success yok; "Pairing accepted this PIN" yazıyor.
+- `DoSAttackServiceClass::connectionFlood`: connects/refused sayıları raporlanıyor.
+- FastPair `testBufferOverflow` / `testStateConfusion`: "önce okunabiliyordu, sonra okunamıyor" kuralı zaten uygulanmış.
+
+### 4. Doğrulama durumu (dürüst)
+
+- **Derleme:** `pio run -e m5stack-sticks3-evolution` → **SUCCESS**, 131 s; yeni uyarı yok (mevcut M5GFX ODR / ESP8266Audio uyarıları aynı).
+- **Cihaz:** v0.4 imajı yazıldı ve hash doğrulandı, ancak cihaz `boot:0x0 (DOWNLOAD(USB/UART0))` durumunda kaldı (StickS3'te GPIO0 PMIC'e bağlı; USB-JTAG oturumu sonrası latch kalabiliyor). Bu yüzden yeni etiketlerin ekran/seri doğrulaması **yapılmadı**; güç döngüsü sonrası `info` + HFP/FastPair menü testi gerekiyor.
+
+---
+
 ---
 
 ---
